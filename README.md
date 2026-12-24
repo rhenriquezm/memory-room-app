@@ -10,6 +10,7 @@ Hecha con [Three.js](https://threejs.org), WebXR, TypeScript y Vite. La habitaci
 - Ver videos en los cuadros de la pared.
 - Hojear un álbum de fotos.
 - Abrir los cajones y el clóset para encontrar más recuerdos.
+- Escuchar música de fondo, que se apaga con el botón o con la cajita de música de la repisa.
 
 ## Requisitos
 
@@ -67,10 +68,13 @@ media/
 | Opción de `src/config.ts` | Qué define |
 |---|---|
 | `AUDIOS` | El audio de cada objeto (vacío = sin audio) |
+| `MUSICA` | Archivo y volumen de la música de fondo |
 | `CUADROS` | Video, portada, tamaño y posición de cada cuadro |
 | `ALBUM` | Título y fotos, en orden |
 | `ROOM`, `HUECO_PUERTA` | Medidas de la habitación, en metros |
 | `ORDENADA` | `false` agrega cajas y otros objetos sueltos |
+
+El sonajero y la música de fondo son sonidos sintéticos incluidos en `public/sonidos/`. La melodía es "Estrellita, ¿dónde estás?", tradicional y de dominio público.
 
 ## Estructura
 
@@ -80,6 +84,7 @@ media/
 | `src/room.ts` | Habitación, muebles, cajones y clóset |
 | `src/peluche.ts` | Peluches con pelaje |
 | `src/objetos.ts` | Sonajero, zapatitos, pelota y ropa |
+| `src/musica.ts` | Música de fondo y cajita de música |
 | `src/album.ts`, `src/cuadro.ts` | Álbum y cuadros con video |
 | `src/texturas.ts` | Texturas dibujadas por código |
 

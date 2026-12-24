@@ -8,6 +8,8 @@
       body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; }
       #ayuda { position: fixed; top: 12px; left: 12px; max-width: 340px; padding: 10px 14px;
         background: rgba(0, 0, 0, 0.6); color: #fff; border-radius: 8px; font-size: 13px; }
+      #musica { position: fixed; top: 12px; right: 12px; padding: 8px 14px; border: 0; border-radius: 8px;
+        background: rgba(0, 0, 0, 0.6); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
       #estado { margin-top: 6px; color: #ffd27f; }
     </style>
   </head>
@@ -16,6 +18,7 @@
       Arrastra para mirar · WASD o flechas para caminar · Clic en un peluche para escuchar, en un cuadro para ver el video, en una página del álbum para pasarla, o en los cajones y el clóset para abrirlos
       <div id="estado"></div>
     </div>
+    <button id="musica" type="button" aria-pressed="true">♪ Música: sí</button>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -42,6 +42,7 @@ export function crearCuadro(datos: Cuadro, avisar: (texto: string) => void) {
   return {
     grupo,
     pausar: () => video.pause(),
+    reproduciendo: () => !video.paused,
     // Devuelve true si el video empieza a reproducirse.
     alternar() {
       if (!video.paused) {

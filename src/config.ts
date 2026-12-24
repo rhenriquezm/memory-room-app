@@ -10,11 +10,15 @@ export const AUDIOS = {
   caballito: '/media/audio/IMG_6730.m4a',
   osito: '/media/audio/7823a46f-5d99-4f0c-836d-8df5dfa8bd99.m4a',
   // Escondidos en los cajones y el clóset. Vacío = todavía sin audio.
-  sonajero: '',
+  // El del sonajero es sintético y va en public/, no en media/.
+  sonajero: '/sonidos/sonajero.m4a',
   zapatitos: '',
   disfraz: '',
   pelota: '',
 };
+
+// Música de fondo. "fondo" es el volumen normal y "bajo" cuando suena un recuerdo o video.
+export const MUSICA = { archivo: '/sonidos/musica.m4a', fondo: 0.08, bajo: 0.012 };
 
 // true: sin tablero, cajas ni bolso de viaje. false: tal como en las fotos.
 export const ORDENADA = true;

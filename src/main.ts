@@ -5,6 +5,7 @@ import { crearAlbum } from './album';
 import { AUDIOS, CUADROS, HUECO_PUERTA, ROOM } from './config';
 import { crearCuadro } from './cuadro';
 import { caballito, osito } from './peluche';
+import { crearMusica } from './musica';
 import { disfrazElfo, pelota, prenda, ropaDoblada, sonajero, zapatitos } from './objetos';
 import { BARRA_CLOSET, REPISA_CLOSET, buildRoom } from './room';
 
@@ -141,6 +142,12 @@ function reproducir(r: Recuerdo) {
 }
 
 const raycaster = new THREE.Raycaster();
+
+const musica = crearMusica(listener, (texto) => { estado.textContent = texto; });
+adorno(musica.caja, room, -D + 0.11, 1.415, -0.08, Math.PI / 2 - 0.2);
+window.addEventListener('pointerdown', musica.permitir, { once: true });
+window.addEventListener('keydown', musica.permitir, { once: true });
+renderer.xr.addEventListener('sessionstart', musica.permitir);
 
 const PUNTEO = [room, album.grupo, ...cuadros.map((c) => c.grupo), ...recuerdos.map((r) => r.objeto)];
 
@@ -290,6 +297,7 @@ renderer.setAnimationLoop((t) => {
   if (renderer.xr.isPresenting) girarConJoystick();
   else caminar(dt);
   album.actualizar(dt);
+  musica.actualizar(dt, recuerdos.some((r) => r.sonido.isPlaying) || cuadros.some((c) => c.reproduciendo()));
   for (const m of moviles) if (m.actualizar(dt)) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
 });
