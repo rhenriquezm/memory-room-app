@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Memory Room</title>
+    <style>
+      body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; }
+      #ayuda { position: fixed; top: 12px; left: 12px; max-width: 340px; padding: 10px 14px;
+        background: rgba(0, 0, 0, 0.6); color: #fff; border-radius: 8px; font-size: 13px; }
+      #estado { margin-top: 6px; color: #ffd27f; }
+    </style>
+  </head>
+  <body>
+    <div id="ayuda">
+      Arrastra para mirar · WASD o flechas para caminar · Clic en un peluche para escuchar, en un cuadro para ver el video, en una página del álbum para pasarla, o en los cajones y el clóset para abrirlos
+      <div id="estado"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

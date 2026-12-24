@@ -1,0 +1,55 @@
+import * as THREE from 'three';
+import { CUADROS, ROOM } from './config';
+import { MADERA, pieza } from './room';
+
+type Cuadro = (typeof CUADROS)[number];
+
+export function crearCuadro(datos: Cuadro, avisar: (texto: string) => void) {
+  const grupo = new THREE.Group();
+  grupo.position.set(ROOM.ancho / 2 - 0.015, 1.5, datos.z);
+  grupo.rotation.y = -Math.PI / 2;
+
+  // Marco de madera con paspartú blanco.
+  const borde = 0.035;
+  const w = datos.ancho + borde * 2;
+  const h = datos.alto + borde * 2;
+  pieza(grupo, new THREE.MeshLambertMaterial({ color: 0xfbfaf6 }), w, h, 0.012, 0, 0, -0.004);
+  for (const s of [-1, 1]) {
+    pieza(grupo, MADERA, 0.024, h + 0.048, 0.034, s * (w / 2 + 0.012), 0, 0.004);
+    pieza(grupo, MADERA, w, 0.024, 0.034, 0, s * (h / 2 + 0.012), 0.004);
+  }
+  const material = new THREE.MeshBasicMaterial();
+  const imagen = new THREE.Mesh(new THREE.PlaneGeometry(datos.ancho, datos.alto), material);
+  imagen.position.z = 0.004;
+  grupo.add(imagen);
+
+  grupo.traverse((o) => { o.castShadow = false; });
+
+  const portada = new THREE.TextureLoader().load(datos.portada, undefined, undefined,
+    () => avisar('No se pudo cargar la portada del cuadro'));
+  portada.colorSpace = THREE.SRGBColorSpace;
+  material.map = portada;
+
+  const video = document.createElement('video');
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.src = datos.video;
+  const pelicula = new THREE.VideoTexture(video);
+  pelicula.colorSpace = THREE.SRGBColorSpace;
+  video.addEventListener('playing', () => { material.map = pelicula; });
+  video.addEventListener('ended', () => { material.map = portada; });
+
+  return {
+    grupo,
+    pausar: () => video.pause(),
+    // Devuelve true si el video empieza a reproducirse.
+    alternar() {
+      if (!video.paused) {
+        video.pause();
+        return false;
+      }
+      video.play().catch(() => avisar('No se pudo reproducir el video del cuadro'));
+      return true;
+    },
+  };
+}

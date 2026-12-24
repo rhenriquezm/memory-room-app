@@ -1,0 +1,291 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { HUECO_PUERTA, ORDENADA, ROOM } from './config';
+import * as tex from './texturas';
+
+// Ejes: x+ es la pared de la cama, z- la ventana, z+ la puerta y el clóset.
+const W = ROOM.ancho / 2;
+const L = ROOM.largo / 2;
+const H = ROOM.alto;
+
+const mat = (color: number) => new THREE.MeshLambertMaterial({ color });
+const conMapa = (map: THREE.Texture) => new THREE.MeshLambertMaterial({ map });
+const MURO = conMapa(tex.pared());
+const LISO = mat(0xeae6de);
+const BLANCO = mat(0xf8f7f4);
+const LACA = new THREE.MeshPhongMaterial({ color: 0xf6f5f2, specular: 0x222222, shininess: 40 });
+const RANURA = mat(0xb5b1aa);
+const ALFOMBRA = conMapa(tex.alfombra());
+export const MADERA = conMapa(tex.madera());
+const METAL = new THREE.MeshPhongMaterial({ color: 0xa9a7a3, specular: 0xffffff, shininess: 90 });
+
+// UV en metros según la cara, para que las texturas no se estiren.
+function uvMetros(origen: THREE.BufferGeometry) {
+  const g = origen.index ? origen.toNonIndexed() : origen;
+  const p = g.attributes.position;
+  const uv = new Float32Array(p.count * 2);
+  const [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  for (let i = 0; i < p.count; i += 3) {
+    [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, i + k));
+    n.copy(b).sub(a).cross(c.clone().sub(a));
+    const [nx, ny, nz] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+    [a, b, c].forEach((v, k) => {
+      const q = ny >= nx && ny >= nz ? [v.x, v.z] : nx >= nz ? [v.z, v.y] : [v.x, v.y];
+      uv.set(q, (i + k) * 2);
+    });
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+function poner(padre: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material,
+  x: number, y: number, z: number, sombra = true) {
+  const malla = new THREE.Mesh(g, m);
+  malla.position.set(x, y, z);
+  malla.castShadow = sombra;
+  malla.receiveShadow = true;
+  padre.add(malla);
+  return malla;
+}
+
+// Mueble o pieza con cantos redondeados.
+export function pieza(padre: THREE.Object3D, m: THREE.Material, w: number, h: number, d: number,
+  x: number, y: number, z: number, radio = 0.006) {
+  const r = Math.min(radio, w / 2.01, h / 2.01, d / 2.01);
+  return poner(padre, uvMetros(new RoundedBoxGeometry(w, h, d, radio > 0.02 ? 4 : 2, r)), m, x, y, z);
+}
+
+// Muro, suelo o cielo: no proyecta sombra.
+function plano(padre: THREE.Object3D, m: THREE.Material, w: number, h: number, d: number,
+  x: number, y: number, z: number) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  return poner(padre, m === MURO ? g : uvMetros(g), m, x, y, z, false);
+}
+
+function almohada(m: THREE.Material, w: number, d: number, grosor: number) {
+  const g = new THREE.SphereGeometry(1, 40, 24);
+  const p = g.attributes.position;
+  const uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    // Lleva la esfera a una forma casi rectangular, con bordes finos.
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const plano2 = Math.hypot(x, z) || 1e-6;
+    const cuadrado = plano2 / Math.pow(Math.pow(Math.abs(x), 5) + Math.pow(Math.abs(z), 5) + 1e-12, 0.2);
+    const px = x * cuadrado;
+    const pz = z * cuadrado;
+    const arruga = 0.05 * Math.sin(px * 9 + pz * 4) * Math.abs(px) + 0.04 * Math.sin(pz * 11);
+    p.setXYZ(i, (px * w) / 2, Math.sign(y) * Math.pow(Math.abs(y), 1.15) * (1 + arruga) * grosor / 2, (pz * d) / 2);
+    uv.setXY(i, px / 2 + 0.5, pz / 2 + 0.5);
+  }
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, m);
+}
+
+// Algo que se abre y se cierra. k va de 0 (cerrado) a 1 (abierto).
+export class Movil {
+  private abierto = false;
+  private t = 0;
+  constructor(grupo: THREE.Object3D, private mover: (k: number) => void) {
+    grupo.userData.accion = () => { this.abierto = !this.abierto; };
+  }
+  // Devuelve true mientras se está moviendo.
+  actualizar(dt: number) {
+    const meta = this.abierto ? 1 : 0;
+    if (this.t === meta) return false;
+    const paso = dt / 0.7;
+    this.t = this.abierto ? Math.min(1, this.t + paso) : Math.max(0, this.t - paso);
+    this.mover(THREE.MathUtils.smoothstep(this.t, 0, 1));
+    return true;
+  }
+}
+
+export const REPISA_CLOSET = 1.72;
+export const BARRA_CLOSET = 1.6;
+
+export function buildRoom() {
+  const room = new THREE.Group();
+  const F = ROOM.fondoPuerta;
+  const p1 = -W + HUECO_PUERTA;
+  const centro = (p1 - W) / 2;
+  const fin = L + F;
+
+  // Suelo, cielo y muros. La puerta queda al fondo de un hueco.
+  const suelo = plano(room, ALFOMBRA, ROOM.ancho, 0.05, ROOM.largo, 0, -0.025, 0);
+  const sueloHueco = plano(room, ALFOMBRA, HUECO_PUERTA, 0.05, F, centro, -0.025, L + F / 2);
+  plano(room, BLANCO, ROOM.ancho, 0.05, ROOM.largo, 0, H + 0.025, 0);
+  plano(room, BLANCO, HUECO_PUERTA, 0.05, F, centro, H + 0.025, L + F / 2);
+  plano(room, MURO, ROOM.ancho, H, 0.1, 0, H / 2, -L - 0.05);
+  plano(room, MURO, 0.1, H, ROOM.largo + F, -W - 0.05, H / 2, F / 2);
+  plano(room, MURO, 0.1, H, ROOM.largo, W + 0.05, H / 2, 0);
+  plano(room, MURO, W - 1.05 - p1, H, 0.1, (p1 + W - 1.05) / 2, H / 2, L + 0.05);
+  plano(room, LISO, 1.05, H - 2.35, 0.03, W - 0.525, (H + 2.35) / 2, L + 0.015);
+  plano(room, LISO, 0.1, H, F - 0.002, p1 + 0.0501, H / 2, L + F / 2);
+
+  // Guardapolvos y cornisas.
+  const zocalo = (w: number, d: number, x: number, z: number) => {
+    pieza(room, BLANCO, w, 0.075, d, x, 0.0375, z, 0.004);
+    pieza(room, BLANCO, w, 0.045, d * 2.2, x, H - 0.0225, z, 0.004).castShadow = false;
+  };
+  zocalo(ROOM.ancho, 0.014, 0, -L + 0.007);
+  const lateral = (x: number, largo: number, z: number) => {
+    pieza(room, BLANCO, 0.014, 0.075, largo, x, 0.0375, z, 0.004);
+    pieza(room, BLANCO, 0.03, 0.045, largo, x, H - 0.0225, z, 0.004).castShadow = false;
+  };
+  lateral(W - 0.007, ROOM.largo, 0);
+  lateral(-W + 0.007, ROOM.largo + F, F / 2);
+  lateral(p1 - 0.007, F, L + F / 2);
+  const anchoCloset = 1.05;
+  const muroCloset = W - anchoCloset - p1;
+  zocalo(muroCloset, 0.014, p1 + muroCloset / 2, L - 0.007);
+
+  // Marco, dintel, pasillo y puerta.
+  for (const x of [-W + 0.03, p1 - 0.03]) pieza(room, LACA, 0.06, 2.08, 0.13, x, 1.04, fin + 0.045);
+  pieza(room, LACA, HUECO_PUERTA, 0.07, 0.14, centro, 2.09, fin + 0.045);
+  plano(room, LISO, HUECO_PUERTA, H - 2.11, 0.1, centro, (H + 2.11) / 2, fin + 0.05);
+  plano(room, conMapa(tex.parquet()), 1.4, 0.05, 1, centro, -0.025, fin + 0.5);
+  plano(room, MURO, 1.4, H, 0.05, centro, H / 2, fin + 1.02);
+  pieza(room, BLANCO, 1.4, 0.08, 0.014, centro, 0.04, fin + 0.985, 0.004);
+  for (const lado of [-0.7, 0.7]) plano(room, LISO, 0.05, H, 0.9, centro + lado, H / 2, fin + 0.55);
+  plano(room, BLANCO, 1.4, 0.05, 0.9, centro, H + 0.025, fin + 0.55);
+
+  const puerta = new THREE.Group();
+  puerta.position.set(-W + 0.06, 0, fin);
+  puerta.rotation.y = -0.2;
+  room.add(puerta);
+  pieza(puerta, LACA, 0.04, 2.02, 0.75, 0, 1.02, -0.375);
+  for (const y of [0.45, 0.85, 1.25, 1.65]) pieza(puerta, RANURA, 0.041, 0.004, 0.75, 0, y, -0.375, 0.001);
+  for (const s of [-1, 1]) {
+    const roseta = poner(puerta, new THREE.CylinderGeometry(0.026, 0.026, 0.01, 24), METAL, s * 0.024, 1, -0.69);
+    roseta.rotation.z = Math.PI / 2;
+    poner(puerta, new THREE.SphereGeometry(0.026, 24, 16), METAL, s * 0.058, 1, -0.69);
+  }
+
+  // Clóset: interior con repisa y barra, y dos hojas que se abren.
+  const moviles: Movil[] = [];
+  const x0 = W - anchoCloset;
+  const prof = F - 0.04;
+  const xc = W - anchoCloset / 2;
+  plano(room, LISO, anchoCloset, H, 0.02, xc, H / 2, L + prof + 0.01);
+  plano(room, LISO, 0.02, H, prof, x0 + 0.011, H / 2, L + prof / 2);
+  plano(room, LISO, 0.02, H, prof, W + 0.01, H / 2, L + prof / 2);
+  plano(room, BLANCO, anchoCloset, 0.05, prof, xc, H + 0.025, L + prof / 2);
+  plano(room, ALFOMBRA, anchoCloset, 0.05, prof, xc, -0.025, L + prof / 2);
+  pieza(room, LACA, anchoCloset - 0.03, 0.022, prof - 0.06, xc, REPISA_CLOSET, L + prof / 2 + 0.03);
+  const barra = poner(room, new THREE.CylinderGeometry(0.011, 0.011, anchoCloset - 0.03, 16), METAL, xc, BARRA_CLOSET, L + prof / 2);
+  barra.rotation.z = Math.PI / 2;
+
+  pieza(room, LACA, 0.045, 2.36, 0.035, x0 + 0.022, 1.18, L - 0.002);
+  pieza(room, LACA, anchoCloset, 0.045, 0.035, xc, 2.34, L - 0.002);
+  const hojaCloset = (anchoCloset - 0.05) / 2;
+  for (const s of [1, -1]) {
+    const hoja = new THREE.Group();
+    hoja.position.set(s > 0 ? x0 + 0.047 : W - 0.004, 0, L - 0.006);
+    room.add(hoja);
+    pieza(hoja, LACA, hojaCloset - 0.004, 2.29, 0.022, (s * hojaCloset) / 2, 1.165, 0, 0.004);
+    for (const z of [-0.024, 0.024]) {
+      poner(hoja, new THREE.SphereGeometry(0.014, 20, 14), METAL, s * (hojaCloset - 0.045), 1.05, z);
+    }
+    moviles.push(new Movil(hoja, (k) => { hoja.rotation.y = s * k * (s > 0 ? 1.85 : 1.5); }));
+  }
+
+  // Ventana: vista, marco corredizo y persiana.
+  const vx = -0.3;
+  const vy = 1.6;
+  const vista = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.25), new THREE.MeshBasicMaterial({ map: tex.vistaExterior() }));
+  vista.position.set(vx, vy, -L + 0.004);
+  room.add(vista);
+  for (const s of [-1, 1]) {
+    pieza(room, LACA, 0.045, 1.34, 0.035, vx + s * 0.665, vy, -L + 0.017);
+    pieza(room, LACA, 1.37, 0.045, 0.035, vx, vy + s * 0.645, -L + 0.017);
+  }
+  pieza(room, LACA, 0.045, 1.25, 0.02, vx, vy, -L + 0.012);
+  pieza(room, LACA, 1.42, 0.025, 0.08, vx, vy - 0.675, -L + 0.04);
+  const tela = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 1.2),
+    new THREE.MeshLambertMaterial({ map: tex.persiana(8), transparent: true, emissive: 0x1c1c1e }));
+  tela.position.set(vx, vy + 0.02, -L + 0.05);
+  room.add(tela);
+  pieza(room, BLANCO, 1.36, 0.075, 0.075, vx, vy + 0.655, -L + 0.045, 0.02);
+  pieza(room, BLANCO, 1.32, 0.022, 0.022, vx, vy - 0.585, -L + 0.05, 0.01);
+  poner(room, new THREE.CylinderGeometry(0.0018, 0.0018, 1.35, 6), BLANCO, vx + 0.71, 1.55, -L + 0.06);
+
+  // Enchufe bajo la ventana.
+  pieza(room, BLANCO, 0.115, 0.075, 0.01, 0.02, 0.32, -L + 0.005);
+  for (const s of [-1, 0, 1]) pieza(room, RANURA, 0.006, 0.006, 0.002, 0.02 + s * 0.016, 0.32, -L + 0.011, 0.001);
+
+  // Cama nido, con la cabecera hacia la ventana.
+  const cama = new THREE.Group();
+  cama.position.set(W - 0.5, 0, -L + 0.985);
+  room.add(cama);
+  const colchon = conMapa(tex.colchon());
+  pieza(cama, mat(0xa9aab0), 0.92, 0.13, 1.88, 0, 0.125, 0, 0.03);
+  pieza(cama, colchon, 0.93, 0.15, 1.89, 0, 0.262, 0, 0.04);
+  for (const x of [-0.4, 0.4]) for (const z of [-0.86, 0.86]) {
+    poner(cama, new THREE.CylinderGeometry(0.02, 0.016, 0.07, 14), mat(0x2b2826), x, 0.035, z);
+  }
+  const c = tex.colcha();
+  const COLCHA = new THREE.MeshPhongMaterial({ map: c.color, bumpMap: c.relieve, bumpScale: 5, specular: 0x0c0c0c, shininess: 12 });
+  pieza(cama, COLCHA, 0.98, 0.25, 1.93, 0, 0.395, 0, 0.06);
+
+  const azul = almohada(conMapa(tex.telaAzul()), 0.66, 0.42, 0.15);
+  azul.position.set(-0.02, 0.63, -0.84);
+  azul.rotation.set(1.05, 0.05, 0);
+  const rayada = almohada(conMapa(tex.telaRayada()), 0.68, 0.44, 0.17);
+  rayada.position.set(0.04, 0.61, -0.67);
+  rayada.rotation.set(0.62, -0.08, 0);
+  for (const a of [azul, rayada]) {
+    a.castShadow = a.receiveShadow = true;
+    cama.add(a);
+  }
+
+  // Cómoda blanca con cubierta de madera y tres cajones que se abren.
+  const comoda = new THREE.Group();
+  comoda.position.set(-W + 0.215, 0, 0.05);
+  room.add(comoda);
+  for (const s of [-1, 1]) pieza(comoda, LACA, 0.4, 0.74, 0.018, 0, 0.39, s * 0.341);
+  pieza(comoda, LACA, 0.012, 0.74, 0.67, -0.194, 0.39, 0);
+  pieza(comoda, LACA, 0.4, 0.018, 0.67, 0, 0.038, 0);
+  pieza(comoda, RANURA, 0.36, 0.03, 0.66, 0, 0.015, 0);
+  pieza(comoda, MADERA, 0.43, 0.04, 0.74, 0.005, 0.78, 0);
+  const cajones = [0, 1, 2].map((i) => {
+    const cajon = new THREE.Group();
+    cajon.position.y = 0.085 + i * 0.232;
+    comoda.add(cajon);
+    pieza(cajon, LACA, 0.018, 0.226, 0.66, 0.205, 0.08, 0, 0.005);
+    pieza(cajon, MADERA, 0.37, 0.01, 0.62, 0.01, -0.005, 0, 0.002);
+    pieza(cajon, BLANCO, 0.01, 0.13, 0.62, -0.17, 0.065, 0, 0.003);
+    for (const s of [-1, 1]) pieza(cajon, BLANCO, 0.37, 0.13, 0.01, 0.01, 0.065, s * 0.31, 0.003);
+    moviles.push(new Movil(cajon, (k) => { cajon.position.x = k * 0.29; }));
+    return cajon;
+  });
+
+  // Repisa de los peluches, con sus soportes.
+  pieza(room, LACA, 0.22, 0.03, 0.65, -W + 0.11, 1.4, 0.15);
+  for (const z of [-0.1, 0.4]) {
+    pieza(room, MADERA, 0.022, 0.2, 0.03, -W + 0.011, 1.285, z);
+    pieza(room, MADERA, 0.18, 0.022, 0.03, -W + 0.09, 1.374, z);
+    pieza(room, MADERA, 0.022, 0.21, 0.026, -W + 0.082, 1.292, z).rotation.z = -Math.PI / 4;
+  }
+
+  if (!ORDENADA) {
+    pieza(room, mat(0x8a6a48), 0.36, 1.1, 0.03, p1 + muroCloset / 2, 0.55, L - 0.05);
+    pieza(room, mat(0x4b3f38), 0.34, 0.75, 0.24, W - 0.22, 0.375, -L + 2.1, 0.08);
+    const plastico = new THREE.MeshLambertMaterial({ color: 0xdfe6ea, transparent: true, opacity: 0.8 });
+    for (const i of [0, 1]) pieza(room, plastico, 0.62, 0.27, 0.42, -W + 0.4, 0.14 + i * 0.29, -L + 0.25, 0.03);
+    pieza(room, mat(0xc0503f), 0.45, 0.1, 0.32, -W + 0.4, 0.62, -L + 0.25);
+  }
+
+  // Sombras de contacto en la alfombra.
+  const sombra = new THREE.MeshBasicMaterial({ map: tex.sombraSuave(), transparent: true, depthWrite: false });
+  for (const [w, d, x, z] of [[1.3, 2.25, W - 0.5, -L + 0.985], [0.72, 1.02, -W + 0.215, 0.05]]) {
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, d), sombra);
+    s.rotation.x = -Math.PI / 2;
+    s.position.set(x, 0.003, z);
+    s.raycast = () => {}; // no estorba al apuntar al suelo
+    room.add(s);
+  }
+
+  // Lo adosado a la pared de la ventana no debe tapar la luz que entra por ella.
+  for (const o of room.children) if (o instanceof THREE.Mesh && o.position.z < -L + 0.1) o.castShadow = false;
+
+  return { room, suelos: [suelo, sueloHueco], moviles, cajones };
+}
