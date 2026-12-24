@@ -2,7 +2,9 @@
 // src/luz.json. Hay que repetirlo si cambian las medidas o los muebles grandes:
 //   npm run hornear
 import { writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
+import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { rolldown } from 'rolldown';
 
 const raiz = resolve(import.meta.dirname, '..');
@@ -61,28 +63,41 @@ function rebote(eje, s) {
   return d;
 }
 
+// Colores de la luz y de lo que la rebota.
+const CIELO = [0.93, 1, 1.09].map((v) => v * PASA);
+const COLOR_SOL = [1.12, 0.97, 0.76].map((v) => v * 2 * PASA);
+const PINTURA = [0.84, 0.825, 0.795];
+const PISO = [0.46, 0.43, 0.39];
+const MUEBLE = [0.69, 0.66, 0.61];
+
 function solDirecto(p, eje, s) {
   const cos = sol[eje] * s;
   if (cos <= 0) return 0;
   const [t, e, , deCuarto] = trazar(p, sol);
-  return deCuarto && e === 2 && sol[2] < 0 && enVentana(punto(p, sol, t)) ? 3 * cos * PASA : 0;
+  return deCuarto && e === 2 && sol[2] < 0 && enVentana(punto(p, sol, t)) ? cos : 0;
 }
 
-function luz(p, eje, s) {
-  let suma = 0;
-  let k = 1;
+// Suma en "total" la luz (r, g, b) que llega a un punto por un camino al azar.
+function luz(p, eje, s, total) {
+  const k = [1, 1, 1];
   for (let n = 0; n < 6; n++) {
     const d = rebote(eje, s);
     const [t, e, signo, deCuarto] = trazar(p, d);
     p = punto(p, d, t);
     p[e] += signo * 1e-4;
-    if (deCuarto && e === 2 && d[2] < 0 && enVentana(p)) return suma + k * PASA;
-    k *= deCuarto ? (e === 1 && signo > 0 ? 0.42 : 0.84) : 0.7;
-    suma += k * solDirecto(p, e, signo);
+    if (deCuarto && e === 2 && d[2] < 0 && enVentana(p)) {
+      for (let c = 0; c < 3; c++) total[c] += k[c] * CIELO[c];
+      return;
+    }
+    const color = deCuarto ? (e === 1 && signo > 0 ? PISO : PINTURA) : MUEBLE;
+    const directo = solDirecto(p, e, signo);
+    for (let c = 0; c < 3; c++) {
+      k[c] *= color[c];
+      total[c] += k[c] * directo * COLOR_SOL[c];
+    }
     eje = e;
     s = signo;
   }
-  return suma;
 }
 
 const e = 0.002;
@@ -91,29 +106,60 @@ const lerp = (x, y, t) => x + (y - x) * t;
 // Cada superficie: tamaño, posición según (u, v) y hacia dónde mira.
 const superficies = {
   suelo: [72, 100, (u, v) => [lerp(-W, W, u), e, lerp(a, b, v)], 1, 1],
-  techo: [36, 48, (u, v) => [lerp(-W, W, u), H - e, lerp(a, b, v)], 1, -1],
-  norte: [48, 48, (u, v) => [lerp(-W, W, u), v * H, a + e], 2, 1],
+  techo: [40, 50, (u, v) => [lerp(-W, W, u), H - e, lerp(a, b, v)], 1, -1],
+  norte: [64, 64, (u, v) => [lerp(-W, W, u), v * H, a + e], 2, 1],
   sur: [48, 48, (u, v) => [lerp(-W, W, u), v * H, L - e], 2, -1],
-  oeste: [80, 64, (u, v) => [-W + e, v * H, lerp(a, b, u)], 0, 1],
-  este: [56, 48, (u, v) => [W - e, v * H, lerp(a, b, u)], 0, -1],
-  cama: [32, 56, (u, v) => [lerp(FIJAS[0].min.x, FIJAS[0].max.x, u), 0.522, lerp(FIJAS[0].min.z, FIJAS[0].max.z, v)], 1, 1],
+  oeste: [120, 96, (u, v) => [-W + e, v * H, lerp(a, b, u)], 0, 1],
+  este: [64, 56, (u, v) => [W - e, v * H, lerp(a, b, u)], 0, -1],
 };
+// Sondas repartidas por el aire: luz que llega desde cada lado (x+, x-, y+, y-, z+, z-).
+// Con ellas se iluminan los muebles y los peluches.
+const SONDAS = [14, 11, 16];
+const enSonda = (i) => [
+  lerp(-W, W, ((i % SONDAS[0]) + 0.5) / SONDAS[0]),
+  lerp(0, H, ((Math.floor(i / SONDAS[0]) % SONDAS[1]) + 0.5) / SONDAS[1]),
+  lerp(a, b, (Math.floor(i / SONDAS[0] / SONDAS[1]) + 0.5) / SONDAS[2]),
+];
 const dentro = (p) => solidos.some((q) => [0, 1, 2].every((i) => p[i] > q[i] && p[i] < q[i + 3]));
-const MUESTRAS = 500;
-const crudo = {};
-for (const [nombre, [w, h, donde, eje, s]] of Object.entries(superficies)) {
-  let m = new Float32Array(w * h).fill(-1);
+const enCloset = (p) => p[2] > L && p[0] > -W + config.HUECO_PUERTA;
+const MUESTRAS = 1800;
+const POR_SONDA = 900;
+const NS = SONDAS[0] * SONDAS[1] * SONDAS[2];
+function calcularSondas(c) {
+  let m = Array.from({ length: NS }, (_, i) => {
+    const p = enSonda(i);
+    if (dentro(p) || enCloset(p)) return null;
+    const total = [0, 0, 0];
+    for (let n = 0; n < POR_SONDA; n++) luz(p, c >> 1, c % 2 ? -1 : 1, total);
+    return total.map((v) => v / POR_SONDA);
+  });
+  while (m.includes(null)) {
+    m = m.map((v, i) => {
+      if (v) return v;
+      const [x, y, z] = [i % SONDAS[0], Math.floor(i / SONDAS[0]) % SONDAS[1], Math.floor(i / SONDAS[0] / SONDAS[1])];
+      const cerca = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
+        .map(([dx, dy, dz]) => [x + dx, y + dy, z + dz])
+        .filter((q) => q.every((k, n) => k >= 0 && k < SONDAS[n]))
+        .map(([qx, qy, qz]) => m[(qz * SONDAS[1] + qy) * SONDAS[0] + qx]).filter(Boolean);
+      return cerca.length ? [0, 1, 2].map((k) => cerca.reduce((t, q) => t + q[k], 0) / cerca.length) : null;
+    });
+  }
+  return { w: NS, h: 1, canales: [0, 1, 2].map((k) => m.map((v) => v[k])) };
+}
+function calcularSuperficie(nombre) {
+  const [w, h, donde, eje, s] = superficies[nombre];
+  const canales = [0, 1, 2].map(() => new Float32Array(w * h).fill(-1));
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      let suma = 0;
+      const total = [0, 0, 0];
       let n = 0;
       for (let i = 0; i < MUESTRAS; i++) {
         const p = donde((x + Math.random()) / w, (y + Math.random()) / h);
         if (dentro(p)) continue;
-        suma += luz(p, eje, s);
+        luz(p, eje, s, total);
         n++;
       }
-      if (n > MUESTRAS * 0.1) m[y * w + x] = suma / n;
+      if (n > MUESTRAS * 0.1) canales.forEach((m, c) => { m[y * w + x] = total[c] / n; });
     }
   }
   // Rellena lo tapado por muebles y suaviza el ruido, sin mezclar ambos.
@@ -130,17 +176,61 @@ for (const [nombre, [w, h, donde, eje, s]] of Object.entries(superficies)) {
     }
     return k ? v / k : -1;
   };
-  m = m.map((v, i) => (v < 0 ? v : vecinos(m, i % w, Math.floor(i / w))));
-  for (let k = 0; k < 60 && m.includes(-1); k++) m = m.map((v, i) => (v >= 0 ? v : vecinos(m, i % w, Math.floor(i / w))));
-  crudo[nombre] = { w, h, m };
+  return {
+    w, h,
+    canales: canales.map((m) => {
+      for (let k = 0; k < 2; k++) m = m.map((v, i) => (v < 0 ? v : vecinos(m, i % w, Math.floor(i / w))));
+      for (let k = 0; k < 60 && m.includes(-1); k++) m = m.map((v, i) => (v >= 0 ? v : vecinos(m, i % w, Math.floor(i / w))));
+      return m;
+    }),
+  };
 }
-const todos = Object.values(crudo).flatMap(({ m }) => [...m]).filter((v) => v >= 0).sort((x, y) => x - y);
-const maximo = todos[Math.floor(todos.length * 0.93)];
-const salida = {};
-for (const [nombre, { w, h, m }] of Object.entries(crudo)) {
-  const bytes = Uint8Array.from(m, (v) => Math.round(255 * (0.3 + 0.7 * Math.min(1, Math.max(0, v) / maximo) ** 0.6)));
-  const orden = [...bytes].sort((x, y) => x - y);
-  console.log(nombre.padEnd(6), 'min', orden[0], 'media', orden[orden.length >> 1], 'max', orden.at(-1));
-  salida[nombre] = { w, h, datos: Buffer.from(bytes).toString('base64') };
+
+// El cálculo se reparte entre los núcleos, dejando un par libres.
+const tareas = ['oeste', 'suelo', 'norte', 'este', 'sur', 'techo', ...[0, 1, 2, 3, 4, 5].map((c) => `sonda${c}`)];
+const crudo = {};
+if (!isMainThread) {
+  parentPort.on('message', (t) => parentPort.postMessage([t, t.startsWith('sonda') ? calcularSondas(+t.slice(5)) : calcularSuperficie(t)]));
+} else {
+  const pendientes = [...tareas];
+  await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, () => new Promise((listo, error) => {
+    const obrero = new Worker(new URL(import.meta.url));
+    const seguir = () => (pendientes.length ? obrero.postMessage(pendientes.shift()) : obrero.terminate().then(listo));
+    obrero.on('error', error).on('message', ([t, r]) => { crudo[t] = r; seguir(); });
+    seguir();
+  })));
+  guardar();
 }
-writeFileSync(join(raiz, 'src/luz.json'), `${JSON.stringify(salida)}\n`);
+
+function guardar() {
+  const brillo = ([r, g, b]) => 0.3 * r + 0.55 * g + 0.15 * b;
+  const todos = Object.entries(crudo).filter(([n]) => n in superficies)
+    .flatMap(([, { canales: [r, g, b] }]) => Array.from(r, (v, i) => brillo([v, g[i], b[i]]))).sort((x, y) => x - y);
+  const maximo = todos[Math.floor(todos.length * 0.9)];
+  // Balance de blancos: como una cámara, compensa casi todo el tono dominante.
+  const medio = [0, 1, 2].map((c) => ['suelo', 'techo', 'norte', 'sur', 'oeste', 'este']
+    .reduce((t, n) => t + crudo[n].canales[c].reduce((q, v) => q + v, 0) / crudo[n].canales[c].length, 0));
+  const balance = medio.map((v) => (medio[1] / v) ** 0.8);
+  // Se guarda la raíz de la luz (de 0 a 1,5) para no perder detalle en lo oscuro.
+  const salida = { sondas: { n: SONDAS, datos: '' } };
+  const sondas = [];
+  for (const nombre of tareas) {
+    const { w, h, canales } = crudo[nombre];
+    const alfa = nombre in superficies;
+    const bytes = [];
+    let suma = 0;
+    for (let i = 0; i < w * h; i++) {
+      const c = canales.map((m, k) => Math.max(0, m[i]) * balance[k]);
+      const y = brillo(c) + 1e-6;
+      const nuevo = 0.07 + 0.93 * (y / maximo) ** 1.05;
+      suma += nuevo;
+      bytes.push(...c.map((v) => Math.round(255 * Math.sqrt(Math.min(1, (nuevo * (v + 1e-6)) / y / 1.5)))));
+      if (alfa) bytes.push(255);
+    }
+    console.log(nombre.padEnd(7), 'media', (suma / w / h).toFixed(2));
+    if (alfa) salida[nombre] = { w, h, datos: Buffer.from(bytes).toString('base64') };
+    else sondas.push(...bytes);
+  }
+  salida.sondas.datos = Buffer.from(sondas).toString('base64');
+  writeFileSync(join(raiz, 'src/luz.json'), `${JSON.stringify(salida)}\n`);
+}

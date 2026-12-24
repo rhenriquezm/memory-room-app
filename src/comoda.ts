@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { COMODA, PARED } from './medidas';
 import { pieza } from './room';
-import { mimbre } from './texturas';
+import { MIMBRE, real } from './materiales';
 
 // Lo que hay sobre la cómoda: lápices, canasto con juguetes y lámpara.
 
@@ -18,8 +18,8 @@ function malla(padre: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material
 function lampara() {
   const g = new THREE.Group();
   const perfil = (p: [number, number][]) => new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 48);
-  const base = new THREE.MeshPhongMaterial({ color: 0xf1f3ee, specular: 0x444444, shininess: 40 });
-  malla(g, perfil([[0, 0], [0.05, 0], [0.054, 0.012], [0.052, 0.03], [0.05, 0.032]]), new THREE.MeshPhongMaterial({ color: 0x8fc9b4, specular: 0x444444, shininess: 40 }));
+  const base = real({ color: 0xf1f3ee, roughness: 0.25 });
+  malla(g, perfil([[0, 0], [0.05, 0], [0.054, 0.012], [0.052, 0.03], [0.05, 0.032]]), real({ color: 0x8fc9b4, roughness: 0.25 }));
   malla(g, perfil([[0.05, 0.032], [0.049, 0.11], [0.04, 0.122], [0, 0.124]]), base);
   malla(g, perfil([[0.125, 0.105], [0.127, 0.112], [0.06, 0.2], [0.05, 0.206], [0, 0.207]]),
     new THREE.MeshLambertMaterial({ color: 0xfdfbf5, emissive: 0x2c2820, side: THREE.DoubleSide }));
@@ -29,7 +29,7 @@ function lampara() {
 
 function canasto() {
   const g = new THREE.Group();
-  const m = new THREE.MeshPhongMaterial({ map: mimbre(), bumpMap: mimbre(), bumpScale: 2, specular: 0x222222, shininess: 20 });
+  const m = MIMBRE;
   const [w, h, d] = [0.3, 0.14, 0.2];
   // Mira hacia x+: el largo va en z.
   for (const s of [-1, 1]) {

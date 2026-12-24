@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ALBUM, ROOM } from './config';
-import { MADERA, pieza } from './room';
+import { MADERA, real } from './materiales';
+import { pieza } from './room';
 import { COMODA } from './medidas';
 import { ruta } from './ruta';
 
@@ -62,7 +63,7 @@ export function crearAlbum(avisar: (texto: string) => void) {
   grupo.rotation.set(-0.5, Math.PI / 2, 0, 'YXZ');
 
   // Tapa de cuero, bloque de hojas y atril.
-  const cuero = new THREE.MeshPhongMaterial({ color: 0x7c4432, specular: 0x222222, shininess: 25 });
+  const cuero = real({ color: 0x7c4432, roughness: 0.5 });
   pieza(grupo, cuero, ANCHO * 2 + 0.03, ALTO + 0.03, 0.01, 0, 0, -0.018, 0.004);
   pieza(grupo, new THREE.MeshLambertMaterial({ color: 0xe9e0cd }), ANCHO * 2, ALTO, 0.012, 0, 0, -0.0075, 0.001);
   pieza(grupo, MADERA, 0.36, 0.3, 0.012, 0, -0.01, -0.03);
@@ -70,7 +71,7 @@ export function crearAlbum(avisar: (texto: string) => void) {
 
   const geometria = new THREE.PlaneGeometry(ANCHO, ALTO);
   const cara = (padre: THREE.Object3D, x: number, z: number) => {
-    const material = new THREE.MeshBasicMaterial();
+    const material = new THREE.MeshBasicMaterial({ toneMapped: false });
     const malla = new THREE.Mesh(geometria, material);
     malla.position.set(x, 0, z);
     padre.add(malla);

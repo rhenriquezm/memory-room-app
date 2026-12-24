@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MUSICA } from './config';
-import { MADERA, pieza } from './room';
+import { NOGAL, real } from './materiales';
+import { pieza } from './room';
 import { ruta } from './ruta';
 
 // Música de fondo en bucle, con una cajita de madera que la enciende y apaga.
@@ -30,8 +31,8 @@ export function crearMusica(listener: THREE.AudioListener, avisar: (texto: strin
   boton.addEventListener('click', alternar);
 
   const caja = new THREE.Group();
-  pieza(caja, MADERA, 0.1, 0.055, 0.075, 0, 0.0275, 0, 0.005);
-  const metal = new THREE.MeshPhongMaterial({ color: 0xd8b45a, specular: 0xffffff, shininess: 90 });
+  pieza(caja, NOGAL, 0.1, 0.055, 0.075, 0, 0.0275, 0, 0.005);
+  const metal = real({ color: 0xd8b45a, metalness: 1, roughness: 0.3 });
   const manivela = new THREE.Group();
   manivela.position.set(0.05, 0.03, 0);
   pieza(manivela, metal, 0.016, 0.005, 0.005, 0.008, 0, 0, 0.002);

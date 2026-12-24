@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { conLuz } from './luz';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const liso = new THREE.MeshLambertMaterial({ vertexColors: true });
+const liso = conLuz(new THREE.MeshLambertMaterial({ vertexColors: true }), 'vertice');
 
 // Une en pocas mallas las piezas que no se mueven por separado: el visor dibuja
 // todo dos veces por cuadro, y cada malla cuesta. No toca lo que se puede usar
@@ -15,7 +16,7 @@ export function fusionar(raiz: THREE.Object3D, aparte: THREE.Object3D[] = []) {
     if (aparte.includes(o) || (o !== raiz && (o.userData.accion || o.userData.recuerdo)) || !o.visible) return;
     if (o instanceof THREE.Mesh && !Array.isArray(o.material) && !o.material.transparent) {
       const m = o.material as THREE.MeshLambertMaterial;
-      const simple = m.type === 'MeshLambertMaterial' && !m.map && !m.vertexColors && !m.emissive.getHex() && m.side === THREE.FrontSide;
+      const simple = m.type === 'MeshLambertMaterial' && !m.map && !m.aoMap && !m.vertexColors && !m.emissive.getHex() && m.side === THREE.FrontSide;
       const clave = [simple ? 'liso' : m.uuid, o.castShadow, o.receiveShadow, Object.hasOwn(o, 'raycast')].join();
       grupos.set(clave, [...(grupos.get(clave) ?? []), o]);
     }
@@ -30,7 +31,7 @@ export function fusionar(raiz: THREE.Object3D, aparte: THREE.Object3D[] = []) {
     const geometrias = mallas.map((m) => {
       const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
       for (const n of Object.keys(g.attributes)) {
-        if (!['position', 'normal', 'uv'].includes(n) && !(n === 'uv1' && conLuz)) g.deleteAttribute(n);
+        if (!['position', 'normal', 'uv', 'luz'].includes(n) && !(n === 'uv1' && conLuz)) g.deleteAttribute(n);
       }
       if (simple) {
         const { r, g: v, b } = (m.material as THREE.MeshLambertMaterial).color;

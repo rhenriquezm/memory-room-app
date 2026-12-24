@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { real } from './materiales';
 import { pieza } from './room';
 
 // Recuerdos y ropa hechos por código. Todos se apoyan en y = 0 y miran hacia z+.
 
 const mat = (color: number) => new THREE.MeshLambertMaterial({ color });
-const plastico = (color: number) => new THREE.MeshPhongMaterial({ color, specular: 0x555555, shininess: 60 });
+const plastico = (color: number) => real({ color, roughness: 0.3 });
 
 function malla(padre: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) {
   const o = new THREE.Mesh(g, m);

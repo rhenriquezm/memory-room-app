@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { crearAlbum } from './album';
 import { AUDIOS, CUADROS, HUECO_PUERTA, ROOM } from './config';
@@ -10,13 +9,15 @@ import { COMODA, REPISAS } from './medidas';
 import { caballito, gallito, gusanito, koala, leoncito, ranita, triceratops, vaquita } from './peluche';
 import { animarIcono, crearIcono } from './icono';
 import { crearMusica } from './musica';
+import { ambientar } from './luz';
 import { fusionar } from './fusionar';
 import { Pelota, SOL } from './fisica';
 import { manchaSuave } from './texturas';
 import { disfrazElfo, pelota, prenda, ropaDoblada, sonajero, zapatitos } from './objetos';
 import { crearSonajeo } from './sonajeo';
 import { ruta } from './ruta';
-import { BARRA_CLOSET, METAL, REPISA_CLOSET, buildRoom } from './room';
+import { ponerEntorno, texturasListas } from './materiales';
+import { BARRA_CLOSET, REPISA_CLOSET, buildRoom } from './room';
 
 const estado = document.getElementById('estado')!;
 // Los avisos se van solos.
@@ -30,6 +31,7 @@ void navigator.xr?.isSessionSupported('immersive-vr').then((hay) => document.bod
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.xr.enabled = true;
 renderer.xr.setFramebufferScaleFactor(1.2); // más nitidez en el visor
 renderer.xr.setFoveation(0.5);
@@ -41,13 +43,13 @@ renderer.shadowMap.needsUpdate = true;
 document.body.append(renderer.domElement, VRButton.createButton(renderer));
 
 const scene = new THREE.Scene();
-scene.add(new THREE.HemisphereLight(0xfffaf2, 0xeadfce, 2.85));
+scene.add(new THREE.AmbientLight(0xffffff, 2.75)); // se reparte según src/luz.ts
 // Luz suave que llega desde la ventana y da volumen, sin sombras.
-const relleno = new THREE.DirectionalLight(0xf4f7ff, 0.45);
+const relleno = new THREE.DirectionalLight(0xf0f5ff, 0.55);
 relleno.position.set(-0.3, 1.6, -1.4);
 scene.add(relleno);
 // Sol: solo entra por la ventana, entre las franjas de la persiana.
-const sol = new THREE.DirectionalLight(0xffdca8, 2.1);
+const sol = new THREE.DirectionalLight(0xffe0b4, 2.9);
 sol.position.set(-SOL[0] * 5, -SOL[1] * 5, -SOL[2] * 5 + 0.3);
 sol.target.position.set(0, 0, 0.3);
 sol.castShadow = true;
@@ -56,10 +58,6 @@ Object.assign(sol.shadow.camera, { left: -2.2, right: 2.2, top: 3.9, bottom: -1.
 sol.shadow.normalBias = 0.012;
 sol.shadow.radius = 5;
 scene.add(sol, sol.target);
-// Entorno para los reflejos de los metales.
-const pmrem = new THREE.PMREMGenerator(renderer);
-METAL.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-pmrem.dispose();
 
 const { room, suelos, moviles, cajones } = buildRoom();
 scene.add(room);
@@ -328,6 +326,7 @@ for (const cuadro of cuadros) {
   };
 }
 
+ambientar(scene);
 // Todo está en su lugar: une lo que ya no se moverá por separado.
 fusionar(room, [...suelos, sombraBola]);
 for (const cajon of cajones) {
@@ -577,13 +576,28 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// Los reflejos muestran la propia habitación, con sus texturas ya cargadas.
+void texturasListas.then(() => {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  ponerEntorno(pmrem.fromScene(scene, 0.01, 0.05, 20, { size: 256, position: new THREE.Vector3(0, 1.3, 0) }).texture);
+  pmrem.dispose();
+});
+
 const reloj = new THREE.Timer();
+// Si al visor le cuesta (menos de unos 60 cuadros por segundo), baja la nitidez de los bordes.
+let ritmo = 0;
+function cuidarFluidez(dt: number) {
+  ritmo += (dt - ritmo) * 0.02;
+  if (ritmo > 1 / 60 && renderer.xr.getFoveation() !== 1) renderer.xr.setFoveation(1);
+}
+
 renderer.setAnimationLoop((t) => {
   reloj.update(t);
   const dt = Math.min(reloj.getDelta(), 0.1);
   if (renderer.xr.isPresenting) {
     if (cuadrosParaCentrar && --cuadrosParaCentrar === 0) centrar();
     usarJoysticks(dt);
+    cuidarFluidez(dt);
   } else {
     caminar(dt);
   }

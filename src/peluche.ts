@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { real } from './materiales';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pelo } from './texturas';
 
@@ -21,9 +22,9 @@ const capas = Array.from({ length: CAPAS }, (_, i) => {
     alphaTest: 0.22 + 0.48 * k,
   });
 });
-const satinado = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x555555, shininess: 45 });
+const satinado = real({ vertexColors: true, roughness: 0.22, metalness: 0.12 });
 const tejido = new THREE.MeshLambertMaterial({ vertexColors: true });
-const ojos = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xffffff, shininess: 120 });
+const ojos = real({ vertexColors: true, roughness: 0.08 });
 
 function geometria(partes: Parte[], extra: number, fino: boolean) {
   return mergeGeometries(partes.map(({ color, pos, tam, giro = [0, 0, 0] }) => {
