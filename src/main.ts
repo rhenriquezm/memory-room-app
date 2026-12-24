@@ -52,7 +52,7 @@ sol.position.set(-SOL[0] * 5, -SOL[1] * 5, -SOL[2] * 5 + 0.3);
 sol.target.position.set(0, 0, 0.3);
 sol.castShadow = true;
 sol.shadow.mapSize.set(2048, 2048);
-Object.assign(sol.shadow.camera, { left: -2.2, right: 2.2, top: 3.2, bottom: -2.6, near: 0.5, far: 11 });
+Object.assign(sol.shadow.camera, { left: -2.2, right: 2.2, top: 3.9, bottom: -1.8, near: 0.5, far: 11 });
 sol.shadow.normalBias = 0.012;
 sol.shadow.radius = 5;
 scene.add(sol, sol.target);
@@ -186,19 +186,28 @@ const zCloset = ROOM.largo / 2 + ROOM.fondoPuerta / 2;
 const enRepisa = (objeto: THREE.Group, url: string, n: number, dz: number, giro = 0) =>
   crearRecuerdo(objeto, url, room, -D + 0.105, REPISAS[n].y + 0.015, REPISAS[n].z + dz, Math.PI / 2 + giro);
 
+// Agranda un peluche por dentro, sin tocar la escala del objeto que se toma.
+function agrandar(o: THREE.Group, k: number) {
+  for (const c of o.children) {
+    c.scale.multiplyScalar(k);
+    c.position.multiplyScalar(k);
+  }
+  return o;
+}
+
 const rSonajero = crearRecuerdo(sonajero(), '', cajones[3], 0.02, 0.005, 0.08, 0.5, true);
 const sonajeo = crearSonajeo(listener, rSonajero.objeto, rig);
-const disfraz = crearRecuerdo(disfrazElfo(), AUDIOS.disfraz, room, D - 0.8, BARRA_CLOSET - 0.49, zCloset, Math.PI + 0.35);
-const rPelota = crearRecuerdo(pelota(), AUDIOS.pelota, room, D - 0.62, 0, zCloset - 0.04, 0);
+const disfraz = crearRecuerdo(disfrazElfo(), AUDIOS.disfraz, room, D - 0.7, BARRA_CLOSET - 0.49, zCloset, Math.PI + 0.35);
+const rPelota = crearRecuerdo(pelota(), AUDIOS.pelota, room, D - 0.5, 0, zCloset - 0.04, 0);
 const recuerdos: Recuerdo[] = [
   enRepisa(vaquita(), AUDIOS.vaquita, 0, 0.255, 0.1),
   enRepisa(caballito(), AUDIOS.caballito, 0, 0.115, -0.1),
   enRepisa(gallito(), AUDIOS.gallito, 0, -0.01, 0.15),
   enRepisa(triceratops(), AUDIOS.triceratops, 0, -0.145),
   enRepisa(gusanito(), AUDIOS.gusanito, 0, -0.265, -0.2),
-  enRepisa(koala(), AUDIOS.koala, 1, 0.2, -0.15),
-  enRepisa(ranita(), AUDIOS.ranita, 1, 0.02),
-  enRepisa(leoncito(), AUDIOS.leoncito, 1, -0.17, 0.1),
+  enRepisa(agrandar(koala(), 1.4), AUDIOS.koala, 1, 0.215, -0.15),
+  enRepisa(agrandar(ranita(), 1.3), AUDIOS.ranita, 1, 0.01),
+  enRepisa(agrandar(leoncito(), 1.4), AUDIOS.leoncito, 1, -0.2, 0.1),
   // En los cajones: 0 a 3 la columna de la puerta y 4 a 7 la de la ventana, de abajo hacia arriba.
   rSonajero,
   crearRecuerdo(zapatitos(), AUDIOS.zapatitos, cajones[7], 0.03, 0.005, 0.1, Math.PI / 2),
@@ -276,8 +285,8 @@ adorno(ropaDoblada(ROPA[0]), cajones[7], 0.02, 0.005, -0.13);
   adorno(ropaDoblada(ROPA[i]), cajones[n], 0.02, 0.005, -0.14);
   adorno(ropaDoblada(ROPA[(i + 2) % 6]), cajones[n], 0.02, 0.005, 0.1);
 });
-adorno(prenda(0x4d4b8c, 0x3a3870), room, D - 0.5, BARRA_CLOSET - 0.43, zCloset, Math.PI + 0.35);
-adorno(prenda(0xf4efe4, 0xe6dcc8), room, D - 0.22, BARRA_CLOSET - 0.43, zCloset, Math.PI + 0.35);
+adorno(prenda(0x4d4b8c, 0x3a3870), room, D - 0.45, BARRA_CLOSET - 0.43, zCloset, Math.PI + 0.35);
+adorno(prenda(0xf4efe4, 0xe6dcc8), room, D - 0.2, BARRA_CLOSET - 0.43, zCloset, Math.PI + 0.35);
 adorno(ropaDoblada([0xd6cec0, 0xc3cfd8, 0xf3ede0]), room, D - 0.3, REPISA_CLOSET + 0.011, zCloset, 0.1);
 
 const cuadros = CUADROS.map((datos) => crearCuadro(datos, (texto) => { estado.textContent = texto; }));
@@ -303,7 +312,7 @@ function reproducir(r: Recuerdo) {
 const raycaster = new THREE.Raycaster();
 
 const musica = crearMusica(listener, (texto) => { estado.textContent = texto; });
-adorno(musica.caja, room, -D + 0.36, COMODA.alto, 0.06, Math.PI / 2 - 0.2);
+adorno(musica.caja, room, -D + 0.42, COMODA.alto, 0.02, Math.PI / 2 - 0.2);
 window.addEventListener('pointerdown', musica.permitir, { once: true });
 window.addEventListener('keydown', musica.permitir, { once: true });
 renderer.xr.addEventListener('sessionstart', musica.permitir);

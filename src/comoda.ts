@@ -73,12 +73,12 @@ export function decorarComoda(room: THREE.Object3D) {
     o.rotation.y = giro;
     room.add(o);
   };
-  poner(cajaLapices(), 0.17, 0.31, -0.15);
-  poner(canasto(), 0.16, 0.09, 0.04);
-  poner(lampara(), 0.2, -0.7);
+  poner(cajaLapices(), 0.17, 0.19, -0.15);
+  poner(canasto(), 0.17, -0.005, 0.02);
+  poner(lampara(), 0.2, -0.71);
   // Un cuento sobre la cubierta.
   const cuento = new THREE.Group();
   pieza(cuento, mat(0x3f6b57), 0.15, 0.008, 0.11, 0, 0.004, 0, 0.002);
   pieza(cuento, mat(0xe8dcc0), 0.09, 0.001, 0.06, 0, 0.0088, 0, 0.0004);
-  poner(cuento, 0.34, -0.55, 0.35);
+  poner(cuento, 0.42, -0.5, 0.35);
 }

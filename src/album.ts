@@ -57,8 +57,8 @@ export function crearAlbum(avisar: (texto: string) => void) {
   const ultimo = paginas.length / 2 - 1;
 
   const grupo = new THREE.Group();
-  grupo.position.set(-ROOM.ancho / 2 + 0.2, COMODA.alto + 0.17, -0.3);
-  grupo.scale.setScalar(0.85);
+  grupo.position.set(-ROOM.ancho / 2 + 0.2, COMODA.alto + 0.154, -0.375);
+  grupo.scale.setScalar(0.76);
   grupo.rotation.set(-0.5, Math.PI / 2, 0, 'YXZ');
 
   // Tapa de cuero, bloque de hojas y atril.

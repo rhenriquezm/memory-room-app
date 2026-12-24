@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HUECO_PUERTA, ROOM } from './config';
+import { ALTO_PUERTA, CLOSET, HUECO_PUERTA, ROOM } from './config';
 import { COMODA, FONDO_REPISA, REPISAS } from './medidas';
 
 // Física sencilla de una pelota: gravedad, rebotes y rodado contra cajas fijas.
@@ -7,15 +7,15 @@ import { COMODA, FONDO_REPISA, REPISAS } from './medidas';
 const W = ROOM.ancho / 2;
 const L = ROOM.largo / 2;
 const F = ROOM.fondoPuerta;
-const X_CLOSET = W - 1.05;
+const X_CLOSET = W - CLOSET.ancho;
 const X_HUECO = -W + HUECO_PUERTA;
 
 const caja = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) =>
   new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
 
 // Ventana y dirección de los rayos del sol. También los usa scripts/hornear.mjs.
-export const VENTANA = { x0: -0.95, x1: 0.35, y0: 0.975, y1: 2.225 };
-export const SOL: [number, number, number] = [0.2, -0.72, 0.92];
+export const VENTANA = { x0: -0.95, x1: 0.35, y0: 1.135, y1: 2.385 };
+export const SOL: [number, number, number] = [0.2, -0.72, 0.75];
 
 export const FIJAS = [
   caja(W - 0.99, W, 0, 0.52, -L, -L + 1.95), // cama
@@ -24,12 +24,12 @@ export const FIJAS = [
   ...REPISAS.map(({ z, y, largo }) => caja(-W, -W + FONDO_REPISA, y - 0.015, y + 0.015, z - largo / 2, z + largo / 2)),
   caja(X_HUECO, X_CLOSET, 0, ROOM.alto, L, L + F), // muro entre la puerta y el clóset
   caja(X_CLOSET, W, 0, ROOM.alto, L + F - 0.04, L + F + 0.1), // fondo del clóset
-  caja(X_CLOSET, W, 2.35, ROOM.alto, L, L + F), // sobre el clóset
-  caja(-W, -W + 0.23, 0, 2.03, L + F - 0.74, L + F), // hoja de la puerta (siempre la última)
+  caja(X_CLOSET, W, CLOSET.alto, ROOM.alto, L, L + F), // sobre el clóset
+  caja(-W, -W + 0.23, 0, ALTO_PUERTA, L + F - HUECO_PUERTA + 0.1, L + F), // hoja de la puerta (siempre la última)
 ];
 export const HOJAS_CLOSET = [
-  caja(X_CLOSET, W - 0.525, 0, 2.35, L - 0.02, L + 0.01),
-  caja(W - 0.525, W, 0, 2.35, L - 0.02, L + 0.01),
+  caja(X_CLOSET, W - CLOSET.ancho / 2, 0, CLOSET.alto, L - 0.02, L + 0.01),
+  caja(W - CLOSET.ancho / 2, W, 0, CLOSET.alto, L - 0.02, L + 0.01),
 ];
 
 const GRAVEDAD = 9.8;

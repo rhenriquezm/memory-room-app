@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { HUECO_PUERTA, ORDENADA, ROOM } from './config';
+import { ALTO_PUERTA, CLOSET, HUECO_PUERTA, ORDENADA, ROOM } from './config';
 import { VENTANA } from './fisica';
 import { COMODA, FONDO_REPISA, REPISAS } from './medidas';
 import horneada from './luz.json';
@@ -176,8 +176,8 @@ export function buildRoom() {
   }
   iluminar(plano(room, MURO, 0.1, H, ROOM.largo + F, -W - 0.05, H / 2, F / 2), 'oeste');
   iluminar(plano(room, MURO, 0.1, H, ROOM.largo, W + 0.05, H / 2, 0), 'este');
-  iluminar(plano(room, MURO, W - 1.05 - p1, H, 0.1, (p1 + W - 1.05) / 2, H / 2, L + 0.05), 'sur');
-  iluminar(plano(room, LISO, 1.05, H - 2.35, 0.03, W - 0.525, (H + 2.35) / 2, L + 0.015), 'sur');
+  iluminar(plano(room, MURO, W - CLOSET.ancho - p1, H, 0.1, (p1 + W - CLOSET.ancho) / 2, H / 2, L + 0.05), 'sur');
+  iluminar(plano(room, LISO, CLOSET.ancho, H - CLOSET.alto, 0.03, W - CLOSET.ancho / 2, (H + CLOSET.alto) / 2, L + 0.015), 'sur');
   plano(room, LISO, 0.1, H, F - 0.002, p1 + 0.0501, H / 2, L + F / 2);
 
   // Guardapolvos y cornisas.
@@ -193,14 +193,14 @@ export function buildRoom() {
   lateral(W - 0.007, ROOM.largo, 0);
   lateral(-W + 0.007, ROOM.largo + F, F / 2);
   lateral(p1 - 0.007, F, L + F / 2);
-  const anchoCloset = 1.05;
+  const anchoCloset = CLOSET.ancho;
   const muroCloset = W - anchoCloset - p1;
   zocalo(muroCloset, 0.014, p1 + muroCloset / 2, L - 0.007);
 
   // Marco, dintel, pasillo y puerta.
-  for (const x of [-W + 0.03, p1 - 0.03]) pieza(room, LACA, 0.06, 2.08, 0.13, x, 1.04, fin + 0.045);
-  pieza(room, LACA, HUECO_PUERTA, 0.07, 0.14, centro, 2.09, fin + 0.045);
-  plano(room, LISO, HUECO_PUERTA, H - 2.11, 0.1, centro, (H + 2.11) / 2, fin + 0.05);
+  for (const x of [-W + 0.03, p1 - 0.03]) pieza(room, LACA, 0.06, ALTO_PUERTA + 0.02, 0.13, x, ALTO_PUERTA / 2 + 0.01, fin + 0.045);
+  pieza(room, LACA, HUECO_PUERTA, 0.07, 0.14, centro, ALTO_PUERTA + 0.035, fin + 0.045);
+  plano(room, LISO, HUECO_PUERTA, H - ALTO_PUERTA - 0.06, 0.1, centro, (H + ALTO_PUERTA + 0.06) / 2, fin + 0.05);
   plano(room, conMapa(tex.parquet()), 1.4, 0.05, 1, centro, -0.025, fin + 0.5);
   plano(room, MURO, 1.4, H, 0.05, centro, H / 2, fin + 1.02);
   pieza(room, BLANCO, 1.4, 0.08, 0.014, centro, 0.04, fin + 0.985, 0.004);
@@ -217,12 +217,13 @@ export function buildRoom() {
   puerta.position.set(-W + 0.06, 0, fin);
   puerta.rotation.y = -0.2;
   room.add(puerta);
-  pieza(puerta, LACA, 0.04, 2.02, 0.75, 0, 1.02, -0.375);
-  for (const y of [0.45, 0.85, 1.25, 1.65]) pieza(puerta, RANURA, 0.041, 0.004, 0.75, 0, y, -0.375, 0.001);
+  const hojaP = HUECO_PUERTA - 0.1;
+  pieza(puerta, LACA, 0.04, ALTO_PUERTA - 0.03, hojaP, 0, ALTO_PUERTA / 2, -hojaP / 2);
+  for (const y of [0.45, 0.85, 1.25, 1.65, 2.05]) pieza(puerta, RANURA, 0.041, 0.004, hojaP, 0, y, -hojaP / 2, 0.001);
   for (const s of [-1, 1]) {
-    const roseta = poner(puerta, new THREE.CylinderGeometry(0.026, 0.026, 0.01, 24), METAL, s * 0.024, 1, -0.69);
+    const roseta = poner(puerta, new THREE.CylinderGeometry(0.026, 0.026, 0.01, 24), METAL, s * 0.024, 1, 0.06 - hojaP);
     roseta.rotation.z = Math.PI / 2;
-    poner(puerta, new THREE.SphereGeometry(0.026, 24, 16), METAL, s * 0.058, 1, -0.69);
+    poner(puerta, new THREE.SphereGeometry(0.026, 24, 16), METAL, s * 0.058, 1, 0.06 - hojaP);
   }
 
   // Clóset: interior con repisa y barra, y dos hojas que se abren.
@@ -239,14 +240,14 @@ export function buildRoom() {
   const barra = poner(room, new THREE.CylinderGeometry(0.011, 0.011, anchoCloset - 0.03, 16), METAL, xc, BARRA_CLOSET, L + prof / 2);
   barra.rotation.z = Math.PI / 2;
 
-  pieza(room, LACA, 0.045, 2.36, 0.035, x0 + 0.022, 1.18, L - 0.002);
-  pieza(room, LACA, anchoCloset, 0.045, 0.035, xc, 2.34, L - 0.002);
+  pieza(room, LACA, 0.045, CLOSET.alto + 0.01, 0.035, x0 + 0.022, CLOSET.alto / 2 + 0.005, L - 0.002);
+  pieza(room, LACA, anchoCloset, 0.045, 0.035, xc, CLOSET.alto - 0.01, L - 0.002);
   const hojaCloset = (anchoCloset - 0.05) / 2;
   for (const s of [1, -1]) {
     const hoja = new THREE.Group();
     hoja.position.set(s > 0 ? x0 + 0.047 : W - 0.004, 0, L - 0.006);
     room.add(hoja);
-    pieza(hoja, LACA, hojaCloset - 0.004, 2.29, 0.022, (s * hojaCloset) / 2, 1.165, 0, 0.004);
+    pieza(hoja, LACA, hojaCloset - 0.004, CLOSET.alto - 0.06, 0.022, (s * hojaCloset) / 2, CLOSET.alto / 2 - 0.01, 0, 0.004);
     for (const z of [-0.024, 0.024]) {
       poner(hoja, new THREE.SphereGeometry(0.014, 20, 14), METAL, s * (hojaCloset - 0.045), 1.05, z);
     }
@@ -254,8 +255,8 @@ export function buildRoom() {
   }
 
   // Ventana: vista, marco corredizo y persiana.
-  const vx = -0.3;
-  const vy = 1.6;
+  const vx = (v0 + v1) / 2;
+  const vy = (y0 + y1) / 2;
   const vista = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.25), new THREE.MeshBasicMaterial({ map: tex.vistaExterior() }));
   vista.position.set(vx, vy, -L + 0.004);
   room.add(vista);
@@ -291,7 +292,7 @@ export function buildRoom() {
   }
   pieza(room, BLANCO, 1.36, 0.075, 0.075, vx, vy + 0.655, -L + 0.045, 0.02);
   pieza(room, BLANCO, 1.32, 0.022, 0.022, vx, vy - 0.585, -L + 0.05, 0.01);
-  poner(room, new THREE.CylinderGeometry(0.0018, 0.0018, 1.35, 6), BLANCO, vx + 0.71, 1.55, -L + 0.06);
+  poner(room, new THREE.CylinderGeometry(0.0018, 0.0018, 1.35, 6), BLANCO, vx + 0.71, vy - 0.05, -L + 0.06);
 
   // Enchufe bajo la ventana.
   pieza(room, BLANCO, 0.115, 0.075, 0.01, 0.02, 0.32, -L + 0.005);
