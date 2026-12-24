@@ -1,6 +1,7 @@
-// Medidas en metros. Son estimadas a partir de las fotos: cambiar por las reales.
+// Medidas en metros. Ancho y largo (de la ventana al clóset) son los reales;
+// el alto y fondoPuerta son estimados a partir de las fotos.
 // fondoPuerta: cuánto más atrás está la puerta respecto del frente del clóset.
-export const ROOM = { ancho: 2.4, largo: 2.8, alto: 2.4, fondoPuerta: 0.5 };
+export const ROOM = { ancho: 2.5, largo: 3.0, alto: 2.4, fondoPuerta: 0.5 };
 
 // Ancho del hueco de la puerta, junto a la pared de la repisa.
 export const HUECO_PUERTA = 0.85;
