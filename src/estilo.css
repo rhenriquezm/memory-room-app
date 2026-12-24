@@ -45,6 +45,8 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
   box-sizing: border-box; padding: 10px 20px; border-radius: 22px; text-align: center; }
 #estado:empty { display: none; }
 
+#version { position: fixed; right: 10px; bottom: 7px; z-index: 1; color: var(--tinta); font-size: 11px; opacity: .45; pointer-events: none; }
+
 /* Botón de three.js: trae estilos propios y texto en inglés. Solo se ve si hay visor. */
 #VRButton { display: none !important; }
 .con-vr #VRButton { display: block !important; left: 50% !important; bottom: 24px !important; width: auto !important;

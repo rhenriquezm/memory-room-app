@@ -122,6 +122,10 @@ Sin `FTP_SERVIDOR` solo se compila.
 | `src/luz.ts` | Reparte la luz precalculada en paredes, muebles y peluches |
 | `src/luz.json` | Luz precalculada; se regenera con `npm run hornear` si cambian las medidas o los muebles grandes |
 
+## Versiones
+
+El número está en `package.json` y se ve en la esquina inferior derecha. Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md).
+
 ## Estado
 
 Primera versión, en desarrollo. Lo que falta está en [PLAN.md](PLAN.md).
