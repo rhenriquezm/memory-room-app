@@ -9,6 +9,7 @@ Hecha con [Three.js](https://threejs.org), WebXR, TypeScript y Vite. La habitaci
 - Tomar peluches y otros objetos para escuchar su audio.
 - Ver videos en los cuadros de la pared.
 - Hojear un álbum de fotos.
+- Lanzar la pelota, que rebota y se queda donde caiga.
 - Abrir los cajones y el clóset para encontrar más recuerdos.
 - Escuchar música de fondo, que se apaga con el botón o con la cajita de música de la repisa.
 
@@ -36,12 +37,12 @@ Abre http://localhost:5180.
 2. Con `npm run dev` en marcha, ejecuta:
 
    ```bash
-   adb reverse tcp:5180 tcp:5180
+   npm run visor
    ```
 
-3. En el navegador del visor, abre `http://localhost:5180` y pulsa **ENTER VR**.
+3. Si no se abre sola en el visor, entra a `http://localhost:5180`. Pulsa **ENTER VR**.
 
-WebXR exige HTTPS o `localhost`; `adb reverse` permite usar `localhost` desde el visor. Hay que repetir el comando si se desconecta el cable.
+WebXR exige HTTPS o `localhost`; el comando usa `adb reverse` para que `localhost` funcione en el visor. Para seguir sin cable, en la misma red: `npm run visor -- wifi`.
 
 ## Controles
 
@@ -49,8 +50,11 @@ WebXR exige HTTPS o `localhost`; `adb reverse` permite usar `localhost` desde el
 |---|---|---|
 | Tomar un recuerdo y escucharlo | Apuntar y mantener el gatillo | Clic (otro clic lo detiene) |
 | Ver un video, pasar página, abrir cajones y clóset | Apuntar y pulsar el gatillo | Clic |
-| Moverse | Apuntar al suelo y pulsar el gatillo | WASD o flechas |
-| Girar o mirar | Joystick a los lados | Arrastrar con el mouse |
+| Lanzar la pelota | Tomarla y soltar el gatillo al mover la mano | Clic |
+| Moverse | Joystick izquierdo, o apuntar al suelo y pulsar el gatillo | WASD o flechas |
+| Girar o mirar | Joystick derecho a los lados | Arrastrar con el mouse |
+| Ajustar la altura | Joystick derecho arriba o abajo | – |
+| Volver al inicio | Mantener el botón Meta del control derecho | Recargar |
 
 ## Agregar tus propios recuerdos
 
@@ -76,6 +80,26 @@ media/
 
 El sonajero y la música de fondo son sonidos sintéticos incluidos en `public/sonidos/`. La melodía es "Estrellita, ¿dónde estás?", tradicional y de dominio público.
 
+## Publicar en un hosting
+
+La app son archivos estáticos. WebXR necesita HTTPS, y si subes recuerdos privados, la carpeta debe tener contraseña.
+
+- **A mano:** `npm run empaquetar` crea `publicar/memory-room.zip` con la app y los recuerdos que usa, con las fotos sin metadatos (solo en macOS).
+- **Automático:** cada cambio en `main` se compila en GitHub Actions y se sube por SFTP. Los recuerdos nunca pasan por GitHub: se suben a mano a `media/` en el hosting, y la publicación no los toca.
+
+Para activar la publicación automática, en **Settings → Secrets and variables → Actions**:
+
+| Nombre | Tipo | Valor |
+|---|---|---|
+| `FTP_SERVIDOR` | Variable | Servidor del hosting |
+| `FTP_CARPETA` | Variable | Carpeta del sitio, por ejemplo `public_html/recuerdos` |
+| `FTP_HUELLA` | Variable | Clave pública del servidor (`ssh-keyscan -t ed25519 servidor`) |
+| `FTP_USUARIO` | Secret | Usuario |
+| `SSH_LLAVE` | Secret | Llave SSH privada solo para publicar (recomendado) |
+| `FTP_CLAVE` | Secret | Contraseña, si no se usa llave |
+
+Sin `FTP_SERVIDOR` solo se compila.
+
 ## Estructura
 
 | Archivo | Contenido |
@@ -85,9 +109,10 @@ El sonajero y la música de fondo son sonidos sintéticos incluidos en `public/s
 | `src/peluche.ts` | Peluches con pelaje |
 | `src/objetos.ts` | Sonajero, zapatitos, pelota y ropa |
 | `src/musica.ts` | Música de fondo y cajita de música |
+| `src/fisica.ts` | Rebotes de la pelota |
 | `src/album.ts`, `src/cuadro.ts` | Álbum y cuadros con video |
 | `src/texturas.ts` | Texturas dibujadas por código |
 
 ## Estado
 
-Primera versión, en desarrollo. Por ahora necesita el computador encendido y conectado al visor. Lo que falta está en [PLAN.md](PLAN.md).
+Primera versión, en desarrollo. Lo que falta está en [PLAN.md](PLAN.md).

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MUSICA } from './config';
 import { MADERA, pieza } from './room';
+import { ruta } from './ruta';
 
 // Música de fondo en bucle, con una cajita de madera que la enciende y apaga.
 export function crearMusica(listener: THREE.AudioListener, avisar: (texto: string) => void) {
@@ -15,7 +16,7 @@ export function crearMusica(listener: THREE.AudioListener, avisar: (texto: strin
   const intentar = () => {
     if (permitida && activa && musica.buffer && !musica.isPlaying) musica.play();
   };
-  new THREE.AudioLoader().load(MUSICA.archivo, (buffer) => {
+  new THREE.AudioLoader().load(ruta(MUSICA.archivo), (buffer) => {
     musica.setBuffer(buffer);
     intentar();
   }, undefined, () => avisar('No se pudo cargar la música'));

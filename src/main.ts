@@ -6,7 +6,9 @@ import { AUDIOS, CUADROS, HUECO_PUERTA, ROOM } from './config';
 import { crearCuadro } from './cuadro';
 import { caballito, osito } from './peluche';
 import { crearMusica } from './musica';
+import { Pelota } from './fisica';
 import { disfrazElfo, pelota, prenda, ropaDoblada, sonajero, zapatitos } from './objetos';
+import { ruta } from './ruta';
 import { BARRA_CLOSET, REPISA_CLOSET, buildRoom } from './room';
 
 const estado = document.getElementById('estado')!;
@@ -57,7 +59,38 @@ function vistaPlana() {
   camera.rotation.set(Number(q.get('pitch') ?? -0.3), THREE.MathUtils.degToRad(yaw), 0);
 }
 vistaPlana();
-renderer.xr.addEventListener('sessionstart', () => rig.position.copy(INICIO));
+
+// Origen de la escena en VR. "local-floor" cambia, y hasta se inclina, cuando se
+// centra la vista con el botón Meta. "bounded-floor" sigue fijo al suelo real, así
+// que se prefiere ese y la app se encarga de centrar.
+const ALTURA_OJOS = 1.5;
+let cuadrosParaCentrar = 0;
+const pedirCentrado = () => { cuadrosParaCentrar = 3; }; // espera una pose nueva
+
+renderer.xr.addEventListener('sessionstart', async () => {
+  const sesion = renderer.xr.getSession()!;
+  renderer.xr.getReferenceSpace()?.addEventListener('reset', pedirCentrado);
+  try {
+    const fijo = await sesion.requestReferenceSpace('bounded-floor');
+    if (renderer.xr.getSession() !== sesion) return;
+    fijo.addEventListener('reset', pedirCentrado);
+    renderer.xr.setReferenceSpace(fijo);
+  } catch {
+    // Sin límite de habitación configurado en el visor: queda "local-floor".
+  }
+  pedirCentrado();
+});
+
+// Deja al jugador en el punto de inicio, mirando a la ventana y con los ojos a una
+// altura razonable aunque el visor tenga mal medido el suelo.
+function centrar() {
+  const mirada = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  rig.rotation.set(0, -Math.atan2(-mirada.x, -mirada.z), 0);
+  const alto = camera.position.y;
+  const cuerpo = new THREE.Vector3(camera.position.x, 0, camera.position.z).applyEuler(rig.rotation);
+  rig.position.copy(INICIO).sub(cuerpo);
+  rig.position.y = alto < 1.2 || alto > 2 ? ALTURA_OJOS - alto : 0;
+}
 renderer.xr.addEventListener('sessionend', vistaPlana);
 
 // Recuerdos: un objeto y su audio.
@@ -90,7 +123,7 @@ function crearRecuerdo(objeto: THREE.Group, url: string, padre: THREE.Object3D,
   sonido.setRefDistance(1);
   objeto.add(sonido);
   if (url) {
-    new THREE.AudioLoader().load(url, (buffer) => sonido.setBuffer(buffer), undefined,
+    new THREE.AudioLoader().load(ruta(url), (buffer) => sonido.setBuffer(buffer), undefined,
       () => { estado.textContent = `No se pudo cargar ${url}`; });
   }
   const r = { objeto, sonido, padre, casa: objeto.position.clone(), giro };
@@ -109,6 +142,59 @@ const recuerdos: Recuerdo[] = [
   crearRecuerdo(disfrazElfo(), AUDIOS.disfraz, room, D - 0.8, BARRA_CLOSET - 0.49, zCloset, Math.PI + 0.35),
   crearRecuerdo(pelota(), AUDIOS.pelota, room, D - 0.62, 0, zCloset - 0.04, 0),
 ];
+
+// La pelota no vuelve a su lugar: se suelta, se lanza y rebota.
+const RADIO = 0.09;
+const rPelota = recuerdos[recuerdos.length - 1];
+const giroPelota = rPelota.objeto.children[0];
+const golpe = new THREE.PositionalAudio(listener);
+{
+  const { sampleRate } = listener.context;
+  const buffer = listener.context.createBuffer(1, sampleRate * 0.2, sampleRate);
+  const datos = buffer.getChannelData(0);
+  for (let i = 0; i < datos.length; i++) {
+    const t = i / sampleRate;
+    datos[i] = Math.sin(2 * Math.PI * (110 * t + 2.2 * (1 - Math.exp(-t * 40)))) * Math.exp(-t * 28) * Math.min(1, t * 900);
+  }
+  golpe.setBuffer(buffer);
+  golpe.setRefDistance(1);
+  rPelota.objeto.add(golpe);
+}
+let ultimoGolpe = 0;
+const bola = new Pelota(
+  rPelota.casa.clone().setY(RADIO), RADIO,
+  () => [moviles[0].cerrado, moviles[1].cerrado],
+  (fuerza) => {
+    const ahora = performance.now();
+    if (ahora - ultimoGolpe < 70) return;
+    ultimoGolpe = ahora;
+    if (golpe.isPlaying) golpe.stop();
+    golpe.setVolume(Math.min(1, fuerza / 4));
+    golpe.play();
+  },
+);
+bola.giro.copy(giroPelota.quaternion);
+// Su sombra es una mancha que la sigue, para no recalcular todas las sombras.
+giroPelota.traverse((o) => { o.castShadow = false; });
+const sombraBola = new THREE.Mesh(
+  new THREE.CircleGeometry(0.08, 24).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0x1e1814, transparent: true, opacity: 0.35, depthWrite: false }),
+);
+sombraBola.raycast = () => {};
+room.add(sombraBola);
+
+function moverPelota(dt: number) {
+  const suelta = rPelota.objeto.parent === room;
+  sombraBola.visible = suelta;
+  if (!suelta) return;
+  bola.actualizar(dt);
+  rPelota.objeto.position.copy(bola.centro);
+  rPelota.objeto.position.y -= RADIO;
+  giroPelota.quaternion.copy(bola.giro);
+  const alto = bola.apoyo();
+  sombraBola.position.set(bola.centro.x, alto + 0.005, bola.centro.z);
+  sombraBola.scale.setScalar(Math.max(0.35, 1 - (bola.centro.y - RADIO - alto) * 0.5));
+}
 
 // Ropa de adorno.
 function adorno(o: THREE.Object3D, padre: THREE.Object3D, x: number, y: number, z: number, giro = 0) {
@@ -138,7 +224,7 @@ function reproducir(r: Recuerdo) {
   detenerSonidos();
   for (const c of cuadros) c.pausar();
   if (r.sonido.buffer) r.sonido.play();
-  estado.textContent = r.sonido.buffer ? '' : 'Este recuerdo todavía no tiene audio';
+  estado.textContent = r.sonido.buffer || r === rPelota ? '' : 'Este recuerdo todavía no tiene audio';
 }
 
 const raycaster = new THREE.Raycaster();
@@ -177,11 +263,46 @@ const modelos = new XRControllerModelFactory();
 const enMano = new Map<THREE.Object3D, Recuerdo>();
 const linea = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1.5)]);
 
+// Últimas posiciones de la mano que lleva la pelota, para saber con qué fuerza se lanza.
+const EN_MANO = new THREE.Vector3(0, -0.01, -0.12);
+let rastro: { t: number; p: THREE.Vector3 }[] = [];
+
+function seguirMano() {
+  for (const [control, r] of enMano) {
+    if (r !== rPelota) continue;
+    const t = performance.now();
+    rastro.push({ t, p: EN_MANO.clone().applyMatrix4(control.matrix) });
+    rastro = rastro.filter((m) => t - m.t < 100);
+  }
+}
+
+function lanzarPelota(control: THREE.Object3D) {
+  control.updateWorldMatrix(true, false);
+  bola.centro.copy(EN_MANO).applyMatrix4(control.matrixWorld);
+  giroPelota.getWorldQuaternion(bola.giro);
+  const v = new THREE.Vector3();
+  if (rastro.length > 1) {
+    const a = rastro[0];
+    const b = rastro[rastro.length - 1];
+    // Se mide respecto del cuerpo: girar o caminar no cuenta como lanzamiento.
+    v.copy(b.p).sub(a.p).multiplyScalar(1000 / Math.max(b.t - a.t, 1)).applyQuaternion(rig.quaternion);
+  }
+  rastro = [];
+  room.add(rPelota.objeto);
+  rPelota.objeto.rotation.set(0, 0, 0);
+  bola.lanzar(v.multiplyScalar(1.2));
+}
+
 function soltar(control: THREE.Object3D) {
   const r = enMano.get(control);
   if (!r) return;
   enMano.delete(control);
   if (r.sonido.isPlaying) r.sonido.stop();
+  if (r === rPelota) {
+    lanzarPelota(control);
+    renderer.shadowMap.needsUpdate = true;
+    return;
+  }
   r.padre.add(r.objeto);
   r.objeto.position.copy(r.casa);
   r.objeto.rotation.set(0, r.giro, 0);
@@ -222,19 +343,70 @@ for (const i of [0, 1]) {
   control.addEventListener('disconnected', () => soltar(control));
 }
 
-// Giro de 30 grados con el joystick.
-let joystickLibre = true;
-function girarConJoystick() {
-  let x = 0;
-  for (const s of renderer.xr.getSession()?.inputSources ?? []) {
-    const eje = s.gamepad?.axes[2] ?? 0;
-    if (Math.abs(eje) > Math.abs(x)) x = eje;
+// Mantiene un punto dentro de la habitación. Al hueco de la puerta solo se
+// entra de frente, no a través de la pared.
+function limitar(p: THREE.Vector3, xAntes: number) {
+  const mx = ROOM.ancho / 2 - 0.15;
+  const mz = ROOM.largo / 2 - 0.15;
+  p.x = THREE.MathUtils.clamp(p.x, -mx, mx);
+  const bordeHueco = -ROOM.ancho / 2 + HUECO_PUERTA - 0.15;
+  if (p.z > mz + 0.01 && xAntes <= bordeHueco) p.x = Math.min(p.x, bordeHueco);
+  p.z = THREE.MathUtils.clamp(p.z, -mz, p.x <= bordeHueco ? mz + ROOM.fondoPuerta : mz);
+}
+
+// Joystick izquierdo: caminar hacia donde se mira. Derecho: girar de a 30
+// grados y, hacia arriba o abajo, ajustar la altura.
+const VELOCIDAD_VR = 1; // metros por segundo
+const ZONA_MUERTA = 0.15;
+const cabeza = new THREE.Vector3();
+const destino = new THREE.Vector3();
+const frente = new THREE.Vector3();
+let giroLibre = true;
+
+function usarJoysticks(dt: number) {
+  let lado = 0;
+  let adelante = 0;
+  let giro = 0;
+  let altura = 0;
+  for (const { handedness, gamepad } of renderer.xr.getSession()?.inputSources ?? []) {
+    if (!gamepad) continue;
+    // Los controles de Quest usan los ejes 2 y 3; otros, el 0 y el 1.
+    const base = gamepad.axes.length >= 4 ? 2 : 0;
+    const x = gamepad.axes[base] ?? 0;
+    const y = gamepad.axes[base + 1] ?? 0;
+    if (handedness === 'left') {
+      lado = x;
+      adelante = -y;
+    } else {
+      giro = x;
+      altura = Math.abs(y) > 0.7 && Math.abs(y) > Math.abs(x) * 2 ? -y : 0;
+    }
   }
-  if (Math.abs(x) < 0.3) joystickLibre = true;
-  if (!joystickLibre || Math.abs(x) < 0.7) return;
-  joystickLibre = false;
-  const angulo = -Math.sign(x) * (Math.PI / 6);
-  const cabeza = camera.getWorldPosition(new THREE.Vector3());
+
+  camera.getWorldPosition(cabeza);
+  const fuerza = Math.min(1, Math.hypot(lado, adelante));
+  if (fuerza > ZONA_MUERTA) {
+    camera.getWorldDirection(frente).setY(0).normalize();
+    destino.copy(cabeza)
+      .addScaledVector(frente, adelante * VELOCIDAD_VR * dt);
+    destino.x += -frente.z * lado * VELOCIDAD_VR * dt;
+    destino.z += frente.x * lado * VELOCIDAD_VR * dt;
+    limitar(destino, cabeza.x);
+    rig.position.x += destino.x - cabeza.x;
+    rig.position.z += destino.z - cabeza.z;
+    cabeza.copy(destino);
+  }
+
+  if (altura) {
+    const y = THREE.MathUtils.clamp(cabeza.y + altura * 0.4 * dt, 0.7, 2.1);
+    rig.position.y += y - cabeza.y;
+    cabeza.y = y;
+  }
+
+  if (Math.abs(giro) < 0.3) giroLibre = true;
+  if (!giroLibre || Math.abs(giro) < 0.7) return;
+  giroLibre = false;
+  const angulo = -Math.sign(giro) * (Math.PI / 6);
   rig.position.sub(cabeza).applyAxisAngle(THREE.Object3D.DEFAULT_UP, angulo).add(cabeza);
   rig.rotation.y += angulo;
 }
@@ -261,6 +433,11 @@ canvas.addEventListener('pointerup', (e) => {
   const { recuerdo: r, accion } = apuntar();
   accion?.();
   if (!r) return;
+  if (r === rPelota) {
+    // En el computador, un clic la patea hacia donde se mira.
+    void listener.context.resume();
+    bola.lanzar(camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().multiplyScalar(2.2).setY(2.4));
+  }
   if (r.sonido.isPlaying) r.sonido.stop();
   else reproducir(r);
 });
@@ -274,14 +451,7 @@ function caminar(dt: number) {
   const xAntes = camera.position.x;
   camera.position.x += (-Math.sin(y) * adelante + Math.cos(y) * lado) * paso;
   camera.position.z += (-Math.cos(y) * adelante - Math.sin(y) * lado) * paso;
-  const mx = ROOM.ancho / 2 - 0.15;
-  const mz = ROOM.largo / 2 - 0.15;
-  camera.position.x = THREE.MathUtils.clamp(camera.position.x, -mx, mx);
-  // Al hueco de la puerta solo se entra de frente, no a través de la pared.
-  const bordeHueco = -ROOM.ancho / 2 + HUECO_PUERTA - 0.15;
-  if (camera.position.z > mz + 0.01 && xAntes <= bordeHueco) camera.position.x = Math.min(camera.position.x, bordeHueco);
-  const enHueco = camera.position.x <= bordeHueco;
-  camera.position.z = THREE.MathUtils.clamp(camera.position.z, -mz, enHueco ? mz + ROOM.fondoPuerta : mz);
+  limitar(camera.position, xAntes);
 }
 
 window.addEventListener('resize', () => {
@@ -294,9 +464,15 @@ const reloj = new THREE.Timer();
 renderer.setAnimationLoop((t) => {
   reloj.update(t);
   const dt = Math.min(reloj.getDelta(), 0.1);
-  if (renderer.xr.isPresenting) girarConJoystick();
-  else caminar(dt);
+  if (renderer.xr.isPresenting) {
+    if (cuadrosParaCentrar && --cuadrosParaCentrar === 0) centrar();
+    usarJoysticks(dt);
+  } else {
+    caminar(dt);
+  }
   album.actualizar(dt);
+  seguirMano();
+  moverPelota(dt);
   musica.actualizar(dt, recuerdos.some((r) => r.sonido.isPlaying) || cuadros.some((c) => c.reproduciendo()));
   for (const m of moviles) if (m.actualizar(dt)) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);

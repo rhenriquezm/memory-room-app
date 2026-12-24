@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CUADROS, ROOM } from './config';
 import { MADERA, pieza } from './room';
+import { ruta } from './ruta';
 
 type Cuadro = (typeof CUADROS)[number];
 
@@ -25,7 +26,7 @@ export function crearCuadro(datos: Cuadro, avisar: (texto: string) => void) {
 
   grupo.traverse((o) => { o.castShadow = false; });
 
-  const portada = new THREE.TextureLoader().load(datos.portada, undefined, undefined,
+  const portada = new THREE.TextureLoader().load(ruta(datos.portada), undefined, undefined,
     () => avisar('No se pudo cargar la portada del cuadro'));
   portada.colorSpace = THREE.SRGBColorSpace;
   material.map = portada;
@@ -33,7 +34,7 @@ export function crearCuadro(datos: Cuadro, avisar: (texto: string) => void) {
   const video = document.createElement('video');
   video.playsInline = true;
   video.preload = 'auto';
-  video.src = datos.video;
+  video.src = ruta(datos.video);
   const pelicula = new THREE.VideoTexture(video);
   pelicula.colorSpace = THREE.SRGBColorSpace;
   video.addEventListener('playing', () => { material.map = pelicula; });

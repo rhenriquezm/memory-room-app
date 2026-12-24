@@ -115,6 +115,7 @@ Cada fase termina con algo que se puede comprobar.
 
 ### Fase 4: video y álbum
 
+- [x] Pelota que se lanza y rebota
 - [x] Cajones y clóset que se abren, con recuerdos adentro
 - [x] Dos cuadros con video sobre la cama
 - [x] Álbum que pasa páginas, sobre la cómoda
@@ -144,7 +145,7 @@ Avance: texturas, sombras, muebles redondeados y peluches con pelaje, hechos por
 |---|---|
 | Poco rendimiento en Quest 2 | Geometría simple, texturas moderadas, sin sombras en tiempo real; objetivo de 72 fps |
 | Escaneos pesados o incompletos | Escanear con luz pareja; reducir polígonos; probar con un peluche primero |
-| Mareo al moverse | Teletransporte, sin desplazamiento continuo |
+| Mareo al moverse | Teletransporte y giro por pasos; el joystick izquierdo camina despacio, para quien lo prefiera |
 | La habitación cambia antes de registrarla | Reunir fotos y medidas desde ya |
 | Perder los recuerdos | Copia del material original en otro lugar |
 

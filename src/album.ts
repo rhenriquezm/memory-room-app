@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ALBUM, ROOM } from './config';
 import { MADERA, pieza } from './room';
+import { ruta } from './ruta';
 
 const ANCHO = 0.26;
 const ALTO = 0.34;
@@ -32,7 +33,7 @@ function crearPagina(url: string | undefined, avisar: (texto: string) => void) {
       textura.needsUpdate = true;
     };
     foto.onerror = () => avisar(`No se pudo cargar ${url}`);
-    foto.src = url;
+    foto.src = ruta(url);
   }
   return { textura, c };
 }

@@ -88,6 +88,9 @@ export class Movil {
   constructor(grupo: THREE.Object3D, private mover: (k: number) => void) {
     grupo.userData.accion = () => { this.abierto = !this.abierto; };
   }
+  get cerrado() {
+    return this.t < 0.15;
+  }
   // Devuelve true mientras se está moviendo.
   actualizar(dt: number) {
     const meta = this.abierto ? 1 : 0;
