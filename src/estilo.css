@@ -1,0 +1,38 @@
+/* Va en un archivo aparte: el hosting bloquea los estilos escritos en index.html. */
+:root { --papel: #fffaf0f2; --tinta: #4a3b32; --suave: #8a7567; --acento: #c4614a; }
+body { margin: 0; overflow: hidden; background: #ded4c3; color: var(--tinta); font: 15px/1.4 system-ui, sans-serif; }
+canvas { display: block; touch-action: none; }
+
+#ayuda, #musica, #estado { position: fixed; z-index: 1; background: var(--papel); box-shadow: 0 4px 18px #4a3b3233; }
+#ayuda, #musica { top: 16px; }
+
+#ayuda { left: 16px; border-radius: 22px; }
+#ayuda summary { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px 0 8px;
+  border-radius: 22px; cursor: pointer; list-style: none; font: italic 18px Georgia, serif; }
+#ayuda summary::-webkit-details-marker { display: none; }
+#ayuda summary img { width: 30px; height: 30px; border-radius: 50%; }
+#ayuda dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; margin: 4px 0 0; padding: 0 20px 18px 18px; }
+#ayuda dt { font-weight: 600; }
+#ayuda dd { margin: 0; color: var(--suave); }
+
+#musica { right: 16px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--acento); cursor: pointer; }
+#musica svg { display: block; width: 24px; height: 24px; margin: auto; }
+#musica .tachado { display: none; }
+#musica[aria-pressed='false'] { color: var(--suave); }
+#musica[aria-pressed='false'] .tachado { display: inline; }
+
+#ayuda summary:hover, #musica:hover { background: #fff; }
+#ayuda summary:focus-visible, #musica:focus-visible, #VRButton:focus-visible { outline: 3px solid var(--acento) !important; outline-offset: 2px; }
+
+#estado { bottom: 88px; left: 50%; width: max-content; max-width: calc(100vw - 64px); transform: translateX(-50%);
+  box-sizing: border-box; padding: 10px 20px; border-radius: 22px; text-align: center; }
+#estado:empty { display: none; }
+
+/* Botón de three.js: trae estilos propios y texto en inglés. Solo se ve si hay visor. */
+#VRButton { display: none !important; }
+.con-vr #VRButton { display: block !important; left: 50% !important; bottom: 24px !important; width: auto !important;
+  transform: translateX(-50%); padding: 13px 28px !important; border: 0 !important; border-radius: 26px !important;
+  background: var(--acento) !important; opacity: 1 !important; box-shadow: 0 4px 18px #4a3b3355; font-size: 0 !important; }
+.con-vr #VRButton::after { content: 'Entrar en VR'; font: 600 17px system-ui, sans-serif; }
+
+@media (pointer: coarse) { #ayuda .teclado { display: none; } }

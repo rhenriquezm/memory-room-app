@@ -4,22 +4,28 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Memory Room</title>
-    <style>
-      body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; }
-      #ayuda { position: fixed; top: 12px; left: 12px; max-width: 340px; padding: 10px 14px;
-        background: rgba(0, 0, 0, 0.6); color: #fff; border-radius: 8px; font-size: 13px; }
-      #musica { position: fixed; top: 12px; right: 12px; padding: 8px 14px; border: 0; border-radius: 8px;
-        background: rgba(0, 0, 0, 0.6); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
-      #estado { margin-top: 6px; color: #ffd27f; }
-    </style>
+    <link rel="stylesheet" href="/src/estilo.css" />
   </head>
   <body>
-    <div id="ayuda">
-      Arrastra para mirar · WASD o flechas para caminar · Clic en un peluche para escuchar, en un cuadro para ver el video, en una página del álbum para pasarla, o en los cajones y el clóset para abrirlos
-      <div id="estado"></div>
-    </div>
-    <button id="musica" type="button" aria-pressed="true">♪ Música: sí</button>
+    <details id="ayuda" open>
+      <summary><img src="/favicon.svg" alt="" />Memory Room</summary>
+      <dl>
+        <dt>Mirar</dt><dd>Arrastra</dd>
+        <dt class="teclado">Caminar</dt><dd class="teclado">Flechas o WASD</dd>
+        <dt>Escuchar</dt><dd>Toca un peluche con nota musical</dd>
+        <dt>Ver</dt><dd>Toca un cuadro o el álbum</dd>
+        <dt>Descubrir</dt><dd>Abre los cajones y el clóset</dd>
+      </dl>
+    </details>
+    <button id="musica" type="button" aria-pressed="true" aria-label="Música de fondo" title="Música de fondo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 18V6l11-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" />
+        <path class="tachado" d="M3 3l18 18" />
+      </svg>
+    </button>
+    <div id="estado" role="status"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

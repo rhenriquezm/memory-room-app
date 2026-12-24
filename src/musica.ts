@@ -24,7 +24,6 @@ export function crearMusica(listener: THREE.AudioListener, avisar: (texto: strin
   const boton = document.getElementById('musica') as HTMLButtonElement;
   const alternar = () => {
     activa = !activa;
-    boton.textContent = activa ? '♪ Música: sí' : '♪ Música: no';
     boton.setAttribute('aria-pressed', String(activa));
     intentar();
   };

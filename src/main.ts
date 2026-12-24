@@ -8,6 +8,7 @@ import { crearCuadro } from './cuadro';
 import { decorarComoda } from './comoda';
 import { COMODA, REPISAS } from './medidas';
 import { caballito, gallito, gusanito, koala, leoncito, ranita, triceratops, vaquita } from './peluche';
+import { animarIcono, crearIcono } from './icono';
 import { crearMusica } from './musica';
 import { fusionar } from './fusionar';
 import { Pelota, SOL } from './fisica';
@@ -17,6 +18,13 @@ import { ruta } from './ruta';
 import { BARRA_CLOSET, METAL, REPISA_CLOSET, buildRoom } from './room';
 
 const estado = document.getElementById('estado')!;
+// Los avisos se van solos.
+let borrarAviso = 0;
+new MutationObserver(() => {
+  clearTimeout(borrarAviso);
+  if (estado.textContent) borrarAviso = window.setTimeout(() => { estado.textContent = ''; }, 5000);
+}).observe(estado, { childList: true });
+void navigator.xr?.isSessionSupported('immersive-vr').then((hay) => document.body.classList.toggle('con-vr', hay));
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
@@ -121,6 +129,7 @@ interface Recuerdo {
   enEspera?: boolean; // se tocó antes de que cargara su audio
   objeto: THREE.Group;
   sonido: THREE.PositionalAudio;
+  icono?: THREE.Sprite; // solo si tiene audio
   padre: THREE.Object3D;
   casa: THREE.Vector3;
   giro: number;
@@ -143,7 +152,11 @@ function crearRecuerdo(objeto: THREE.Group, url: string, padre: THREE.Object3D,
   const sonido = new THREE.PositionalAudio(listener);
   sonido.setRefDistance(1);
   objeto.add(sonido);
+  let icono: THREE.Sprite | undefined;
   if (url) {
+    icono = crearIcono();
+    icono.position.set(zona.position.x, caja.max.y + 0.035, zona.position.z);
+    objeto.add(icono);
     new THREE.AudioLoader().load(ruta(url), (buffer) => {
       sonido.setBuffer(buffer);
       if (r.enEspera) reproducir(r);
@@ -157,7 +170,7 @@ function crearRecuerdo(objeto: THREE.Group, url: string, padre: THREE.Object3D,
   mancha.raycast = () => {};
   padre.add(mancha);
 
-  const r = { url, mancha, objeto, sonido, padre, casa: objeto.position.clone(), giro } as Recuerdo;
+  const r = { url, icono, mancha, objeto, sonido, padre, casa: objeto.position.clone(), giro } as Recuerdo;
   objeto.userData.recuerdo = r;
   return r;
 }
@@ -486,7 +499,8 @@ window.addEventListener('blur', () => teclas.clear());
 
 let recorrido = 0;
 const canvas = renderer.domElement;
-canvas.addEventListener('pointerdown', (e) => { recorrido = 0; canvas.setPointerCapture(e.pointerId); });
+const ayuda = document.getElementById('ayuda') as HTMLDetailsElement;
+canvas.addEventListener('pointerdown', (e) => { ayuda.open = false; recorrido = 0; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', (e) => {
   if (!e.buttons) return;
   recorrido += Math.abs(e.movementX) + Math.abs(e.movementY);
@@ -541,6 +555,7 @@ renderer.setAnimationLoop((t) => {
   seguirMano();
   moverPelota(dt);
   musica.actualizar(dt, recuerdos.some((r) => r.sonido.isPlaying) || cuadros.some((c) => c.reproduciendo()));
+  for (const r of recuerdos) if (r.icono) animarIcono(r.icono, reloj.getElapsed(), r.sonido.isPlaying);
   for (const m of moviles) if (m.actualizar(dt)) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
 });

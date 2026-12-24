@@ -7,7 +7,7 @@ type Cuadro = (typeof CUADROS)[number];
 
 export function crearCuadro(datos: Cuadro, avisar: (texto: string) => void) {
   const grupo = new THREE.Group();
-  grupo.position.set(ROOM.ancho / 2 - 0.015, 1.5, datos.z);
+  grupo.position.set(ROOM.ancho / 2 - 0.015, datos.y, datos.z);
   grupo.rotation.y = -Math.PI / 2;
 
   // Marco de madera con paspartú blanco.
@@ -33,12 +33,18 @@ export function crearCuadro(datos: Cuadro, avisar: (texto: string) => void) {
 
   const video = document.createElement('video');
   video.playsInline = true;
-  video.preload = 'auto';
+  video.preload = 'metadata'; // son varios: cada uno se descarga al tocarlo
   video.src = ruta(datos.video);
   const pelicula = new THREE.VideoTexture(video);
   pelicula.colorSpace = THREE.SRGBColorSpace;
-  video.addEventListener('playing', () => { material.map = pelicula; });
-  video.addEventListener('ended', () => { material.map = portada; });
+  // Foto y video decodifican el color distinto: sin recompilar, el video se ve lavado.
+  const mostrar = (textura: THREE.Texture) => {
+    if (material.map === textura) return;
+    material.map = textura;
+    material.needsUpdate = true;
+  };
+  video.addEventListener('playing', () => mostrar(pelicula));
+  video.addEventListener('ended', () => mostrar(portada));
 
   return {
     grupo,
