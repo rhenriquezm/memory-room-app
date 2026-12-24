@@ -105,6 +105,7 @@ Sin `FTP_SERVIDOR` solo se compila.
 | Archivo | Contenido |
 |---|---|
 | `src/main.ts` | Escena, controles y recuerdos |
+| `src/carga.ts` | Pantalla de carga |
 | `src/room.ts` | Habitación, muebles, cajones y clóset |
 | `src/peluche.ts` | Peluches con pelaje |
 | `src/objetos.ts` | Sonajero, zapatitos, pelota y ropa |

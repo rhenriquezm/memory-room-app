@@ -8,7 +8,13 @@
     <title>Memory Room</title>
     <link rel="stylesheet" href="/src/estilo.css" />
   </head>
-  <body>
+  <body class="cargando">
+    <div id="carga" role="status">
+      <img src="/favicon.svg" alt="" />
+      <h1>Memory Room</h1>
+      <p>Cargando recuerdos…</p>
+      <progress max="1" value="0" aria-label="Carga"></progress>
+    </div>
     <details id="ayuda" open>
       <summary><img src="/favicon.svg" alt="" />Memory Room</summary>
       <dl>

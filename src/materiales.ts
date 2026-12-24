@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seguir } from './carga';
 import alfombra from './materiales/alfombra.webp';
 import alfombraN from './materiales/alfombra-n.webp';
 import arce from './materiales/arce.webp';
@@ -18,7 +19,7 @@ import telaN from './materiales/tela-n.webp';
 
 const gestor = new THREE.LoadingManager();
 const cargador = new THREE.TextureLoader(gestor);
-export const texturasListas = new Promise<void>((listo) => { gestor.onLoad = listo; });
+export const texturasListas = seguir(gestor);
 
 // "metros": cuánto mide un mosaico. Las UV de las piezas están en metros.
 function textura(url: string, metros: number, color = false, metrosV = metros) {

@@ -5,6 +5,21 @@
 body { margin: 0; overflow: hidden; background: #ded4c3; color: var(--tinta); font: 15px/1.4 'Google Sans', system-ui, sans-serif; }
 canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 
+/* Pantalla de carga */
+#carga { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 24px; text-align: center; background: #f6eee1; opacity: 0; pointer-events: none; transition: opacity .6s; }
+.cargando #carga { opacity: 1; pointer-events: auto; }
+.cargando > :not(#carga) { visibility: hidden; }
+#carga img { width: 96px; height: 96px; border-radius: 50%; animation: mecer 2.4s ease-in-out infinite; }
+#carga h1 { margin: 20px 0 4px; font-size: 28px; font-weight: 500; }
+#carga p { margin: 0 0 22px; color: var(--suave); font-size: 17px; }
+#carga progress { width: 220px; height: 8px; border: 0; border-radius: 4px; overflow: hidden; appearance: none; background: #e5d8c5; }
+#carga progress::-webkit-progress-bar { background: #e5d8c5; }
+#carga progress::-webkit-progress-value { background: var(--acento); border-radius: 4px; transition: width .3s; }
+#carga progress::-moz-progress-bar { background: var(--acento); border-radius: 4px; }
+@keyframes mecer { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+@media (prefers-reduced-motion: reduce) { #carga img { animation: none; } }
+
 #ayuda, #musica, #estado { position: fixed; z-index: 1; background: var(--papel); box-shadow: 0 4px 18px #4a3b3233; }
 #ayuda, #musica { top: 16px; }
 

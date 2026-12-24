@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+import { abrirCuandoEsteListo } from './carga';
 import { crearAlbum } from './album';
 import { AUDIOS, CUADROS, HUECO_PUERTA, ROOM } from './config';
 import { crearCuadro } from './cuadro';
@@ -577,10 +578,17 @@ window.addEventListener('resize', () => {
 });
 
 // Los reflejos muestran la propia habitación, con sus texturas ya cargadas.
-void texturasListas.then(() => {
+const entornoListo = texturasListas.then(() => {
   const pmrem = new THREE.PMREMGenerator(renderer);
   ponerEntorno(pmrem.fromScene(scene, 0.01, 0.05, 20, { size: 256, position: new THREE.Vector3(0, 1.3, 0) }).texture);
   pmrem.dispose();
+});
+// Se dibuja por primera vez con todo cargado, y recién ahí se quita la pantalla de carga.
+let abierta = false;
+void abrirCuandoEsteListo(entornoListo, async () => {
+  await renderer.compileAsync(scene, camera);
+  renderer.render(scene, camera);
+  abierta = true;
 });
 
 const reloj = new THREE.Timer();
@@ -593,6 +601,7 @@ function cuidarFluidez(dt: number) {
 
 renderer.setAnimationLoop((t) => {
   reloj.update(t);
+  if (!abierta) return;
   const dt = Math.min(reloj.getDelta(), 0.1);
   if (renderer.xr.isPresenting) {
     if (cuadrosParaCentrar && --cuadrosParaCentrar === 0) centrar();

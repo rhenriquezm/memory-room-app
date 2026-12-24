@@ -23,6 +23,8 @@ function crearPagina(url: string | undefined, avisar: (texto: string) => void) {
 
   if (url) {
     const foto = new Image();
+    const gestor = THREE.DefaultLoadingManager; // la pantalla de carga espera también al álbum
+    gestor.itemStart(url);
     foto.onload = () => {
       const w = 690;
       const h = 920;
@@ -33,8 +35,12 @@ function crearPagina(url: string | undefined, avisar: (texto: string) => void) {
       c.fillRect(33, 38, w + 24, h + 24);
       c.drawImage(foto, (foto.width - sw) / 2, (foto.height - sh) / 2, sw, sh, 45, 50, w, h);
       textura.needsUpdate = true;
+      gestor.itemEnd(url);
     };
-    foto.onerror = () => avisar(`No se pudo cargar ${url}`);
+    foto.onerror = () => {
+      avisar(`No se pudo cargar ${url}`);
+      gestor.itemEnd(url);
+    };
     foto.src = ruta(url);
   }
   return { textura, c };
