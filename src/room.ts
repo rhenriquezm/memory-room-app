@@ -330,30 +330,62 @@ export function buildRoom() {
   room.add(comoda);
   const interior = COMODA.alto - 0.03;
   for (const s of [-1, 0, 1]) pieza(comoda, MADERA, fondoC, interior, 0.022, 0, interior / 2, s * (largoC / 2 - 0.011));
-  pieza(comoda, MADERA, 0.012, interior, largoC - 0.03, -fondoC / 2 + 0.006, interior / 2, 0);
+  // Por dentro es más oscura: ahí casi no llega la luz.
+  const SOMBRA = mat(0x6b5239);
+  pieza(comoda, SOMBRA, 0.012, interior, largoC - 0.03, -fondoC / 2 + 0.006, interior / 2, 0);
+  for (const z of [-largoC / 2 + 0.023, -0.012, 0.012, largoC / 2 - 0.023]) {
+    pieza(comoda, SOMBRA, fondoC - 0.05, interior - 0.08, 0.002, -0.01, interior / 2 + 0.04, z, 0);
+  }
+  pieza(comoda, SOMBRA, fondoC - 0.05, 0.002, largoC - 0.03, -0.01, interior - 0.001, 0, 0);
   pieza(comoda, MADERA, fondoC - 0.02, 0.02, largoC - 0.03, -0.005, 0.07, 0);
   pieza(comoda, MADERA, 0.018, 0.06, largoC - 0.03, fondoC / 2 - 0.02, 0.035, 0);
   pieza(comoda, MADERA, fondoC + 0.015, 0.03, largoC + 0.01, 0.0075, COMODA.alto - 0.015, 0, 0.003);
   const altoFila = (interior - 0.085) / 4;
   const anchoCajon = largoC / 2 - 0.03;
-  // Travesaños que se ven en las ranuras entre cajones.
+  // Travesaños que se ven en las ranuras, siempre por debajo del piso del cajón.
   for (let i = 1; i <= 4; i++) {
-    pieza(comoda, MADERA, 0.02, 0.045, largoC - 0.03, fondoC / 2 - 0.03, 0.095 + i * altoFila - 0.012, 0, 0.001);
+    pieza(comoda, MADERA, 0.02, 0.036, largoC - 0.03, fondoC / 2 - 0.03, 0.095 + i * altoFila - 0.025, 0, 0.001);
   }
+  const ABEDUL = mat(0xe2d0b0);
+  const ABEDUL_CLARO = mat(0xeee3cf);
+  const penumbra = (map: THREE.Texture) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  const penumbraPiso = penumbra(tex.penumbraPiso());
+  const penumbraPared = penumbra(tex.penumbraPared());
   // Orden: de abajo hacia arriba, primero la columna de la puerta.
   const cajones = [1, -1].flatMap((lado) => [0, 1, 2, 3].map((fila) => {
     const cajon = new THREE.Group();
     cajon.position.set(0, 0.095 + fila * altoFila, (lado * largoC) / 4);
     comoda.add(cajon);
     const h = altoFila - 0.028;
-    pieza(cajon, LACA, 0.018, h, anchoCajon, fondoC / 2 - 0.007, h / 2 - 0.004, 0, 0.003);
+    pieza(cajon, LACA, 0.018, h + 0.004, anchoCajon, fondoC / 2 - 0.007, h / 2 - 0.006, 0, 0.003);
     // Lo de adentro solo se dibuja con el cajón abierto.
     const dentro = new THREE.Group();
     dentro.visible = false;
     cajon.add(dentro);
-    pieza(dentro, BLANCO, fondoC - 0.06, 0.01, anchoCajon - 0.03, 0, 0, 0, 0.002);
-    pieza(dentro, BLANCO, 0.01, 0.12, anchoCajon - 0.03, -fondoC / 2 + 0.035, 0.06, 0, 0.003);
-    for (const s of [-1, 1]) pieza(dentro, BLANCO, fondoC - 0.06, 0.12, 0.01, 0, 0.06, s * (anchoCajon / 2 - 0.018), 0.003);
+    const x0 = -fondoC / 2 + 0.03; // cara trasera
+    const x1 = fondoC / 2 - 0.016; // reverso del frente
+    const largoD = x1 - x0;
+    const medio = (x0 + x1) / 2;
+    const anchoD = anchoCajon - 0.03;
+    pieza(dentro, ABEDUL, largoD, 0.01, anchoD, medio, 0, 0, 0);
+    pieza(dentro, ABEDUL_CLARO, 0.012, 0.13, anchoD, x0 + 0.006, 0.065, 0, 0.002);
+    for (const s of [-1, 1]) pieza(dentro, ABEDUL_CLARO, largoD, 0.13, 0.012, medio, 0.065, s * (anchoD / 2 - 0.006), 0.002);
+    // Penumbra en los rincones: el piso y las cuatro caras interiores.
+    const w = largoD - 0.012;
+    const a = anchoD - 0.024;
+    const cara = (textura: THREE.Material, ancho: number, alto: number, x: number, y: number, z: number, rx: number, ry: number) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), textura);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, ry, 0);
+      m.receiveShadow = false;
+      m.raycast = () => {};
+      dentro.add(m);
+    };
+    cara(penumbraPiso, w, a, medio + 0.006, 0.0058, 0, -Math.PI / 2, 0);
+    cara(penumbraPared, a, 0.128, x0 + 0.0128, 0.068, 0, 0, Math.PI / 2);
+    cara(penumbraPared, a, 0.128, x1 - 0.0008, 0.068, 0, 0, -Math.PI / 2);
+    cara(penumbraPared, w, 0.128, medio + 0.006, 0.068, -a / 2 + 0.0008, 0, 0);
+    cara(penumbraPared, w, 0.128, medio + 0.006, 0.068, a / 2 - 0.0008, 0, Math.PI);
     moviles.push(new Movil(cajon, (k) => {
       cajon.position.x = k * 0.3;
       dentro.visible = k > 0;

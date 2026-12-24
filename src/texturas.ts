@@ -252,3 +252,24 @@ export function manchaSuave() {
     return [34, 26, 20, 150 * (1 - d) ** 1.5];
   });
 }
+
+// Sombra suave de los rincones de un cajón, sobre fondo transparente.
+function penumbra(ancho: number, alto: number, fuerza: (x: number, y: number) => number) {
+  const lienzo = document.createElement('canvas');
+  lienzo.width = ancho;
+  lienzo.height = alto;
+  const c = lienzo.getContext('2d')!;
+  const datos = c.createImageData(ancho, alto);
+  for (let i = 0; i < ancho * alto; i++) {
+    datos.data.set([62, 44, 28, 255 * fuerza((i % ancho) / (ancho - 1), Math.floor(i / ancho) / (alto - 1))], i * 4);
+  }
+  c.putImageData(datos, 0, 0);
+  const textura = new THREE.CanvasTexture(lienzo);
+  textura.colorSpace = THREE.SRGBColorSpace;
+  return textura;
+}
+const cerca = (d: number, alcance: number) => Math.exp(-d / alcance);
+export const penumbraPiso = () => penumbra(128, 128, (x, y) =>
+  0.07 + 0.3 * Math.max(cerca(x, 0.09), cerca(1 - x, 0.09), cerca(y, 0.07), cerca(1 - y, 0.07)));
+export const penumbraPared = () => penumbra(64, 32, (x, y) =>
+  0.05 + 0.24 * y ** 2 + 0.12 * Math.max(cerca(x, 0.05), cerca(1 - x, 0.05)));
