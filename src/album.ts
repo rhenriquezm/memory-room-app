@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ALBUM, ROOM } from './config';
 import { MADERA, pieza } from './room';
+import { COMODA } from './medidas';
 import { ruta } from './ruta';
 
 const ANCHO = 0.26;
@@ -51,7 +52,8 @@ export function crearAlbum(avisar: (texto: string) => void) {
   const ultimo = paginas.length / 2 - 1;
 
   const grupo = new THREE.Group();
-  grupo.position.set(-ROOM.ancho / 2 + 0.23, 0.985, 0.05);
+  grupo.position.set(-ROOM.ancho / 2 + 0.2, COMODA.alto + 0.17, -0.3);
+  grupo.scale.setScalar(0.85);
   grupo.rotation.set(-0.5, Math.PI / 2, 0, 'YXZ');
 
   // Tapa de cuero, bloque de hojas y atril.

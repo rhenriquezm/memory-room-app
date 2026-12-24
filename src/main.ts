@@ -5,8 +5,11 @@ import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFa
 import { crearAlbum } from './album';
 import { AUDIOS, CUADROS, HUECO_PUERTA, ROOM } from './config';
 import { crearCuadro } from './cuadro';
-import { caballito, osito } from './peluche';
+import { decorarComoda } from './comoda';
+import { COMODA, REPISAS } from './medidas';
+import { caballito, gallito, gusanito, koala, leoncito, ranita, triceratops, vaquita } from './peluche';
 import { crearMusica } from './musica';
+import { fusionar } from './fusionar';
 import { Pelota, SOL } from './fisica';
 import { manchaSuave } from './texturas';
 import { disfrazElfo, pelota, prenda, ropaDoblada, sonajero, zapatitos } from './objetos';
@@ -114,6 +117,8 @@ const sombraContacto = new THREE.MeshBasicMaterial({ map: manchaSuave(), transpa
 interface Recuerdo {
   mancha: THREE.Mesh;
   colgado?: boolean;
+  url: string;
+  enEspera?: boolean; // se tocó antes de que cargara su audio
   objeto: THREE.Group;
   sonido: THREE.PositionalAudio;
   padre: THREE.Object3D;
@@ -139,8 +144,10 @@ function crearRecuerdo(objeto: THREE.Group, url: string, padre: THREE.Object3D,
   sonido.setRefDistance(1);
   objeto.add(sonido);
   if (url) {
-    new THREE.AudioLoader().load(ruta(url), (buffer) => sonido.setBuffer(buffer), undefined,
-      () => { estado.textContent = `No se pudo cargar ${url}`; });
+    new THREE.AudioLoader().load(ruta(url), (buffer) => {
+      sonido.setBuffer(buffer);
+      if (r.enEspera) reproducir(r);
+    }, undefined, () => { estado.textContent = `No se pudo cargar ${url}`; });
   }
   // Sombra de contacto, que queda en su lugar y se oculta al tomarlo.
   const mancha = new THREE.Mesh(MANCHA, sombraContacto);
@@ -150,29 +157,42 @@ function crearRecuerdo(objeto: THREE.Group, url: string, padre: THREE.Object3D,
   mancha.raycast = () => {};
   padre.add(mancha);
 
-  const r = { mancha, objeto, sonido, padre, casa: objeto.position.clone(), giro } as Recuerdo;
+  const r = { url, mancha, objeto, sonido, padre, casa: objeto.position.clone(), giro } as Recuerdo;
   objeto.userData.recuerdo = r;
   return r;
 }
 
-const [cajonBajo, cajonMedio, cajonAlto] = cajones;
 const D = ROOM.ancho / 2;
+decorarComoda(room);
 const zCloset = ROOM.largo / 2 + ROOM.fondoPuerta / 2;
+
+// Peluches de las repisas, de izquierda a derecha.
+const enRepisa = (objeto: THREE.Group, url: string, n: number, dz: number, giro = 0) =>
+  crearRecuerdo(objeto, url, room, -D + 0.105, REPISAS[n].y + 0.015, REPISAS[n].z + dz, Math.PI / 2 + giro);
+
+const disfraz = crearRecuerdo(disfrazElfo(), AUDIOS.disfraz, room, D - 0.8, BARRA_CLOSET - 0.49, zCloset, Math.PI + 0.35);
+const rPelota = crearRecuerdo(pelota(), AUDIOS.pelota, room, D - 0.62, 0, zCloset - 0.04, 0);
 const recuerdos: Recuerdo[] = [
-  crearRecuerdo(caballito(), AUDIOS.caballito, room, -D + 0.11, 1.415, 0.15, Math.PI / 2),
-  crearRecuerdo(osito(), AUDIOS.osito, room, D - 0.5, 0.518, -0.05, -Math.PI / 2),
-  crearRecuerdo(sonajero(), AUDIOS.sonajero, cajonAlto, 0.02, 0, 0.1, 0.5),
-  crearRecuerdo(zapatitos(), AUDIOS.zapatitos, cajonMedio, 0.03, 0, -0.12, Math.PI / 2),
-  crearRecuerdo(disfrazElfo(), AUDIOS.disfraz, room, D - 0.8, BARRA_CLOSET - 0.49, zCloset, Math.PI + 0.35),
-  crearRecuerdo(pelota(), AUDIOS.pelota, room, D - 0.62, 0, zCloset - 0.04, 0),
+  enRepisa(vaquita(), AUDIOS.vaquita, 0, 0.255, 0.1),
+  enRepisa(caballito(), AUDIOS.caballito, 0, 0.115, -0.1),
+  enRepisa(gallito(), AUDIOS.gallito, 0, -0.01, 0.15),
+  enRepisa(triceratops(), AUDIOS.triceratops, 0, -0.145),
+  enRepisa(gusanito(), AUDIOS.gusanito, 0, -0.265, -0.2),
+  enRepisa(koala(), AUDIOS.koala, 1, 0.2, -0.15),
+  enRepisa(ranita(), AUDIOS.ranita, 1, 0.02),
+  enRepisa(leoncito(), AUDIOS.leoncito, 1, -0.17, 0.1),
+  // En los cajones: 0 a 3 la columna de la puerta y 4 a 7 la de la ventana, de abajo hacia arriba.
+  crearRecuerdo(sonajero(), AUDIOS.sonajero, cajones[3], 0.02, 0.005, 0.08, 0.5),
+  crearRecuerdo(zapatitos(), AUDIOS.zapatitos, cajones[7], 0.03, 0.005, 0.1, Math.PI / 2),
+  disfraz,
+  rPelota,
 ];
 // El disfraz cuelga y la pelota lleva su propia sombra.
-recuerdos[4].colgado = true;
-recuerdos[4].mancha.visible = recuerdos[5].mancha.visible = false;
+disfraz.colgado = true;
+disfraz.mancha.visible = rPelota.mancha.visible = false;
 
 // La pelota no vuelve a su lugar: se suelta, se lanza y rebota.
 const RADIO = 0.09;
-const rPelota = recuerdos[recuerdos.length - 1];
 const giroPelota = rPelota.objeto.children[0];
 const golpe = new THREE.PositionalAudio(listener);
 {
@@ -229,9 +249,15 @@ function adorno(o: THREE.Object3D, padre: THREE.Object3D, x: number, y: number, 
   o.rotation.y = giro;
   padre.add(o);
 }
-adorno(ropaDoblada([0xf3ede0, 0xa9c4d6, 0xe9b9b2]), cajonMedio, 0.07, 0, 0.14);
-adorno(ropaDoblada([0x4a4f86, 0xf3ede0, 0xb9c8a8, 0xe8d3a0]), cajonBajo, 0.07, 0, -0.16);
-adorno(ropaDoblada([0xf6f2ea, 0xf6f2ea, 0xd8dfe6]), cajonBajo, 0.07, 0, 0.14);
+const ROPA = [
+  [0xf3ede0, 0xa9c4d6, 0xe9b9b2], [0x4a4f86, 0xf3ede0, 0xb9c8a8], [0xe8d3a0, 0xf6f2ea, 0xc7b2d6],
+  [0xf6f2ea, 0xd8dfe6], [0x9fc3b5, 0xf3ede0, 0xe6a58f], [0xd6cec0, 0x7fa8c9, 0xf6f2ea],
+];
+adorno(ropaDoblada(ROPA[0]), cajones[7], 0.02, 0.005, -0.13);
+[0, 1, 2, 4, 5, 6].forEach((n, i) => {
+  adorno(ropaDoblada(ROPA[i]), cajones[n], 0.02, 0.005, -0.14);
+  adorno(ropaDoblada(ROPA[(i + 2) % 6]), cajones[n], 0.02, 0.005, 0.1);
+});
 adorno(prenda(0x4d4b8c, 0x3a3870), room, D - 0.5, BARRA_CLOSET - 0.43, zCloset, Math.PI + 0.35);
 adorno(prenda(0xf4efe4, 0xe6dcc8), room, D - 0.22, BARRA_CLOSET - 0.43, zCloset, Math.PI + 0.35);
 adorno(ropaDoblada([0xd6cec0, 0xc3cfd8, 0xf3ede0]), room, D - 0.3, REPISA_CLOSET + 0.011, zCloset, 0.1);
@@ -250,14 +276,16 @@ function reproducir(r: Recuerdo) {
   void listener.context.resume();
   detenerSonidos();
   for (const c of cuadros) c.pausar();
+  for (const otro of recuerdos) otro.enEspera = false;
   if (r.sonido.buffer) r.sonido.play();
-  estado.textContent = r.sonido.buffer || r === rPelota ? '' : 'Este recuerdo todavía no tiene audio';
+  else r.enEspera = Boolean(r.url);
+  estado.textContent = r.enEspera ? 'Cargando el audio…' : r.sonido.buffer || r === rPelota ? '' : 'Este recuerdo todavía no tiene audio';
 }
 
 const raycaster = new THREE.Raycaster();
 
 const musica = crearMusica(listener, (texto) => { estado.textContent = texto; });
-adorno(musica.caja, room, -D + 0.11, 1.415, -0.08, Math.PI / 2 - 0.2);
+adorno(musica.caja, room, -D + 0.36, COMODA.alto, 0.06, Math.PI / 2 - 0.2);
 window.addEventListener('pointerdown', musica.permitir, { once: true });
 window.addEventListener('keydown', musica.permitir, { once: true });
 renderer.xr.addEventListener('sessionstart', musica.permitir);
@@ -272,6 +300,15 @@ for (const cuadro of cuadros) {
     for (const c of cuadros) if (c !== cuadro) c.pausar();
   };
 }
+
+// Todo está en su lugar: une lo que ya no se moverá por separado.
+fusionar(room, [...suelos, sombraBola]);
+for (const cajon of cajones) {
+  cajon.visible = true;
+  fusionar(cajon);
+  cajon.visible = false;
+}
+for (const cuadro of cuadros) fusionar(cuadro.grupo);
 
 // Lo primero que toca el rayo manda: un cajón cerrado tapa lo que guarda.
 function apuntar(): { recuerdo?: Recuerdo; accion?: () => void; piso?: THREE.Vector3 } {
@@ -325,6 +362,7 @@ function soltar(control: THREE.Object3D) {
   if (!r) return;
   enMano.delete(control);
   if (r.sonido.isPlaying) r.sonido.stop();
+  r.enEspera = false;
   if (r === rPelota) {
     lanzarPelota(control);
     renderer.shadowMap.needsUpdate = true;

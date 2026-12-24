@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { HUECO_PUERTA, ORDENADA, ROOM } from './config';
 import { VENTANA } from './fisica';
+import { COMODA, FONDO_REPISA, REPISAS } from './medidas';
 import horneada from './luz.json';
 import * as tex from './texturas';
 
@@ -321,37 +322,59 @@ export function buildRoom() {
     cama.add(a);
   }
 
-  // Cómoda blanca con cubierta de madera y tres cajones que se abren.
+  // Cómoda de madera con ocho cajones blancos, en dos columnas.
   const comoda = new THREE.Group();
-  comoda.position.set(-W + 0.215, 0, 0.05);
+  const largoC = COMODA.z1 - COMODA.z0;
+  const fondoC = COMODA.fondo - 0.02;
+  comoda.position.set(-W + 0.01 + fondoC / 2, 0, (COMODA.z0 + COMODA.z1) / 2);
   room.add(comoda);
-  for (const s of [-1, 1]) pieza(comoda, LACA, 0.4, 0.74, 0.018, 0, 0.39, s * 0.341);
-  pieza(comoda, LACA, 0.012, 0.74, 0.67, -0.194, 0.39, 0);
-  pieza(comoda, LACA, 0.4, 0.018, 0.67, 0, 0.038, 0);
-  pieza(comoda, RANURA, 0.36, 0.03, 0.66, 0, 0.015, 0);
-  pieza(comoda, MADERA, 0.43, 0.04, 0.74, 0.005, 0.78, 0);
-  const cajones = [0, 1, 2].map((i) => {
+  const interior = COMODA.alto - 0.03;
+  for (const s of [-1, 0, 1]) pieza(comoda, MADERA, fondoC, interior, 0.022, 0, interior / 2, s * (largoC / 2 - 0.011));
+  pieza(comoda, MADERA, 0.012, interior, largoC - 0.03, -fondoC / 2 + 0.006, interior / 2, 0);
+  pieza(comoda, MADERA, fondoC - 0.02, 0.02, largoC - 0.03, -0.005, 0.07, 0);
+  pieza(comoda, MADERA, 0.018, 0.06, largoC - 0.03, fondoC / 2 - 0.02, 0.035, 0);
+  pieza(comoda, MADERA, fondoC + 0.015, 0.03, largoC + 0.01, 0.0075, COMODA.alto - 0.015, 0, 0.003);
+  const altoFila = (interior - 0.085) / 4;
+  const anchoCajon = largoC / 2 - 0.03;
+  // Travesaños que se ven en las ranuras entre cajones.
+  for (let i = 1; i <= 4; i++) {
+    pieza(comoda, MADERA, 0.02, 0.045, largoC - 0.03, fondoC / 2 - 0.03, 0.095 + i * altoFila - 0.012, 0, 0.001);
+  }
+  // Orden: de abajo hacia arriba, primero la columna de la puerta.
+  const cajones = [1, -1].flatMap((lado) => [0, 1, 2, 3].map((fila) => {
     const cajon = new THREE.Group();
-    cajon.position.y = 0.085 + i * 0.232;
+    cajon.position.set(0, 0.095 + fila * altoFila, (lado * largoC) / 4);
     comoda.add(cajon);
-    pieza(cajon, LACA, 0.018, 0.226, 0.66, 0.205, 0.08, 0, 0.005);
-    pieza(cajon, MADERA, 0.37, 0.01, 0.62, 0.01, -0.005, 0, 0.002);
-    pieza(cajon, BLANCO, 0.01, 0.13, 0.62, -0.17, 0.065, 0, 0.003);
-    for (const s of [-1, 1]) pieza(cajon, BLANCO, 0.37, 0.13, 0.01, 0.01, 0.065, s * 0.31, 0.003);
-    moviles.push(new Movil(cajon, (k) => { cajon.position.x = k * 0.29; }));
-    return cajon;
-  });
+    const h = altoFila - 0.028;
+    pieza(cajon, LACA, 0.018, h, anchoCajon, fondoC / 2 - 0.007, h / 2 - 0.004, 0, 0.003);
+    // Lo de adentro solo se dibuja con el cajón abierto.
+    const dentro = new THREE.Group();
+    dentro.visible = false;
+    cajon.add(dentro);
+    pieza(dentro, BLANCO, fondoC - 0.06, 0.01, anchoCajon - 0.03, 0, 0, 0, 0.002);
+    pieza(dentro, BLANCO, 0.01, 0.12, anchoCajon - 0.03, -fondoC / 2 + 0.035, 0.06, 0, 0.003);
+    for (const s of [-1, 1]) pieza(dentro, BLANCO, fondoC - 0.06, 0.12, 0.01, 0, 0.06, s * (anchoCajon / 2 - 0.018), 0.003);
+    moviles.push(new Movil(cajon, (k) => {
+      cajon.position.x = k * 0.3;
+      dentro.visible = k > 0;
+    }));
+    return dentro;
+  }));
 
-  // Repisa de los peluches, con sus soportes.
-  pieza(room, LACA, 0.22, 0.03, 0.65, -W + 0.11, 1.4, 0.15);
-  for (const z of [-0.1, 0.4]) {
-    pieza(room, MADERA, 0.022, 0.2, 0.03, -W + 0.011, 1.285, z);
-    pieza(room, MADERA, 0.18, 0.022, 0.03, -W + 0.09, 1.374, z);
-    pieza(room, MADERA, 0.022, 0.21, 0.026, -W + 0.082, 1.292, z).rotation.z = -Math.PI / 4;
+  // Repisas de los peluches, con sus soportes de madera.
+  for (const { z: zr, y, largo } of REPISAS) {
+    pieza(room, LACA, FONDO_REPISA, 0.03, largo, -W + FONDO_REPISA / 2, y, zr);
+    for (const z of [zr - largo / 2 + 0.07, zr + largo / 2 - 0.07]) {
+      pieza(room, MADERA, 0.022, 0.2, 0.03, -W + 0.011, y - 0.115, z);
+      pieza(room, MADERA, 0.18, 0.022, 0.03, -W + 0.09, y - 0.026, z);
+      pieza(room, MADERA, 0.022, 0.21, 0.026, -W + 0.082, y - 0.108, z).rotation.z = -Math.PI / 4;
+    }
   }
 
   if (!ORDENADA) {
-    pieza(room, mat(0x8a6a48), 0.36, 1.1, 0.03, p1 + muroCloset / 2, 0.55, L - 0.05);
+    pieza(room, COLCHA, 0.46, 1.2, 0.07, p1 + muroCloset / 2, 0.6, L - 0.05, 0.03);
+    pieza(room, METAL, 0.42, 1.06, 0.02, p1 + muroCloset / 2 - 0.01, 0.53, L - 0.1);
+    pieza(room, mat(0x8a6a48), 0.39, 1.03, 0.022, p1 + muroCloset / 2 - 0.01, 0.53, L - 0.1);
     pieza(room, mat(0x4b3f38), 0.34, 0.75, 0.24, W - 0.22, 0.375, -L + 2.1, 0.08);
     const plastico = new THREE.MeshLambertMaterial({ color: 0xdfe6ea, transparent: true, opacity: 0.8 });
     for (const i of [0, 1]) pieza(room, plastico, 0.62, 0.27, 0.42, -W + 0.4, 0.14 + i * 0.29, -L + 0.25, 0.03);

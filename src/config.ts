@@ -8,7 +8,13 @@ export const HUECO_PUERTA = 0.85;
 // Qué audio reproduce cada recuerdo.
 export const AUDIOS = {
   caballito: '/media/audio/IMG_6730.m4a',
-  osito: '/media/audio/7823a46f-5d99-4f0c-836d-8df5dfa8bd99.m4a',
+  vaquita: '/media/audio/7823a46f-5d99-4f0c-836d-8df5dfa8bd99.m4a',
+  gallito: '',
+  triceratops: '',
+  gusanito: '',
+  koala: '',
+  ranita: '',
+  leoncito: '',
   // Escondidos en los cajones y el clóset. Vacío = todavía sin audio.
   // El del sonajero es sintético y va en public/, no en media/.
   sonajero: '/sonidos/sonajero.m4a',

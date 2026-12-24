@@ -61,19 +61,72 @@ function medir(t: THREE.Texture, metros: number, metrosV = metros) {
   return t;
 }
 
+// Alfombra de mechones: celdas irregulares, cada una un nudo de lana con hebras.
+const mechones = (() => {
+  let listo: { altura: Float32Array; tinte: Float32Array } | undefined;
+  return () => {
+    if (listo) return listo;
+    const n = 512;
+    const celdas = 40;
+    const r = azar(17);
+    const nudos = Array.from({ length: celdas * celdas }, () => ({
+      dx: 0.5 + 0.7 * (r() - 0.5), dy: 0.5 + 0.7 * (r() - 0.5), a: r() * Math.PI, tono: r(), alto: 0.75 + 0.25 * r(),
+    }));
+    const altura = new Float32Array(n * n);
+    const tinte = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = (x / n) * celdas;
+      const v = (y / n) * celdas;
+      let mejor = 9;
+      let h = 0;
+      let t = 0;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const cx = Math.floor(u) + i;
+        const cy = Math.floor(v) + j;
+        const k = nudos[((cy + celdas) % celdas) * celdas + ((cx + celdas) % celdas)];
+        const px = u - cx - k.dx;
+        const py = v - cy - k.dy;
+        const largo = px * Math.cos(k.a) + py * Math.sin(k.a);
+        const ancho = -px * Math.sin(k.a) + py * Math.cos(k.a);
+        const d = Math.hypot(largo * 0.8, ancho * 1.25);
+        if (d >= mejor) continue;
+        mejor = d;
+        const hebra = 0.5 + 0.5 * Math.sin((ancho * 5 + largo * 1.6) * Math.PI * 2);
+        h = Math.max(0, 1 - d * d * 1.9) * k.alto * (0.86 + 0.14 * hebra);
+        t = k.tono * 0.7 + hebra * 0.3;
+      }
+      altura[y * n + x] = h;
+      tinte[y * n + x] = t;
+    }
+    listo = { altura, tinte };
+    return listo;
+  };
+})();
+const indice = (u: number, v: number) => Math.round(v * 512) * 512 + Math.round(u * 512);
+
 export function alfombra() {
-  const fino = ruido(170, 11);
-  const medio = ruido(60, 12);
-  const grande = ruido(5, 13);
-  return medir(pintar(512, 512, (u, v) =>
-    tono([172, 163, 152], 0.62 + 0.42 * fino(u, v) + 0.2 * medio(u, v) + 0.1 * grande(u, v))), 0.6);
+  const { altura, tinte } = mechones();
+  return medir(pintar(512, 512, (u, v) => {
+    const i = indice(u, v);
+    return tono([214, 209, 199], 0.62 + 0.36 * altura[i] + 0.16 * tinte[i]);
+  }), 0.42);
 }
 
-// Relieve de los mechones de la alfombra.
 export function relieveAlfombra() {
-  const fino = ruido(170, 11);
-  const medio = ruido(60, 12);
-  return medir(pintar(512, 512, (u, v) => Array(3).fill(255 * (0.7 * fino(u, v) + 0.3 * medio(u, v))), false), 0.6);
+  const { altura } = mechones();
+  return medir(pintar(512, 512, (u, v) => Array(3).fill(255 * altura[indice(u, v)]), false), 0.42);
+}
+
+// Tejido plástico tipo mimbre.
+export function mimbre() {
+  return medir(pintar(256, 256, (u, v) => {
+    const x = u * 8;
+    const y = v * 16;
+    const fila = Math.floor(y);
+    const onda = Math.abs(Math.sin(Math.PI * (x + (fila % 2) * 0.5)));
+    const lomo = Math.sin(Math.PI * (y % 1));
+    return tono([150, 153, 156], 0.55 + 0.5 * onda * lomo);
+  }), 0.12);
 }
 
 // Pintura apenas rugosa, como de rodillo.

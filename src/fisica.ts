@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HUECO_PUERTA, ROOM } from './config';
+import { COMODA, FONDO_REPISA, REPISAS } from './medidas';
 
 // Física sencilla de una pelota: gravedad, rebotes y rodado contra cajas fijas.
 
@@ -18,9 +19,9 @@ export const SOL: [number, number, number] = [0.2, -0.72, 0.92];
 
 export const FIJAS = [
   caja(W - 0.99, W, 0, 0.52, -L, -L + 1.95), // cama
-  caja(-W, -W + 0.43, 0, 0.8, -0.32, 0.42), // cómoda
-  caja(-W, -W + 0.31, 0.8, 1.14, -0.23, 0.33), // álbum
-  caja(-W, -W + 0.22, 1.385, 1.415, -0.175, 0.475), // repisa
+  caja(-W, -W + COMODA.fondo, 0, COMODA.alto, COMODA.z0, COMODA.z1),
+  caja(-W, -W + 0.28, COMODA.alto, COMODA.alto + 0.24, COMODA.z0 + 0.04, COMODA.z1), // lo que hay sobre la cómoda
+  ...REPISAS.map(({ z, y, largo }) => caja(-W, -W + FONDO_REPISA, y - 0.015, y + 0.015, z - largo / 2, z + largo / 2)),
   caja(X_HUECO, X_CLOSET, 0, ROOM.alto, L, L + F), // muro entre la puerta y el clóset
   caja(X_CLOSET, W, 0, ROOM.alto, L + F - 0.04, L + F + 0.1), // fondo del clóset
   caja(X_CLOSET, W, 2.35, ROOM.alto, L, L + F), // sobre el clóset

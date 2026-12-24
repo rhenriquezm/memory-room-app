@@ -110,6 +110,9 @@ Sin `FTP_SERVIDOR` solo se compila.
 | `src/objetos.ts` | Sonajero, zapatitos, pelota y ropa |
 | `src/musica.ts` | Música de fondo y cajita de música |
 | `src/fisica.ts` | Rebotes de la pelota |
+| `src/comoda.ts` | Objetos sobre la cómoda |
+| `src/medidas.ts` | Posición de la cómoda y las repisas |
+| `src/fusionar.ts` | Une piezas fijas para que el visor dibuje menos |
 | `src/album.ts`, `src/cuadro.ts` | Álbum y cuadros con video |
 | `src/texturas.ts` | Texturas dibujadas por código |
 | `src/luz.json` | Luz precalculada; se regenera con `npm run hornear` si cambian las medidas o los muebles grandes |
