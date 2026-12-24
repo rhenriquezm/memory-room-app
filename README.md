@@ -112,6 +112,7 @@ Sin `FTP_SERVIDOR` solo se compila.
 | `src/fisica.ts` | Rebotes de la pelota |
 | `src/comoda.ts` | Objetos sobre la cómoda |
 | `src/medidas.ts` | Posición de la cómoda y las repisas |
+| `src/sonajeo.ts` | Sonajero que suena según cómo se agita |
 | `src/icono.ts` | Nota musical sobre los recuerdos con audio |
 | `src/fusionar.ts` | Une piezas fijas para que el visor dibuje menos |
 | `src/album.ts`, `src/cuadro.ts` | Álbum y cuadros con video |

@@ -14,6 +14,7 @@ import { fusionar } from './fusionar';
 import { Pelota, SOL } from './fisica';
 import { manchaSuave } from './texturas';
 import { disfrazElfo, pelota, prenda, ropaDoblada, sonajero, zapatitos } from './objetos';
+import { crearSonajeo } from './sonajeo';
 import { ruta } from './ruta';
 import { BARRA_CLOSET, METAL, REPISA_CLOSET, buildRoom } from './room';
 
@@ -137,7 +138,7 @@ interface Recuerdo {
 
 // "padre" es donde vive el objeto: la habitación o un cajón, para moverse con él.
 function crearRecuerdo(objeto: THREE.Group, url: string, padre: THREE.Object3D,
-  x: number, y: number, z: number, giro: number): Recuerdo {
+  x: number, y: number, z: number, giro: number, suenaSolo = false): Recuerdo {
   // Caja invisible que facilita apuntar a objetos finos o con huecos.
   const caja = new THREE.Box3().setFromObject(objeto);
   const medida = caja.getSize(new THREE.Vector3());
@@ -153,10 +154,12 @@ function crearRecuerdo(objeto: THREE.Group, url: string, padre: THREE.Object3D,
   sonido.setRefDistance(1);
   objeto.add(sonido);
   let icono: THREE.Sprite | undefined;
-  if (url) {
+  if (url || suenaSolo) {
     icono = crearIcono();
     icono.position.set(zona.position.x, caja.max.y + 0.035, zona.position.z);
     objeto.add(icono);
+  }
+  if (url) {
     new THREE.AudioLoader().load(ruta(url), (buffer) => {
       sonido.setBuffer(buffer);
       if (r.enEspera) reproducir(r);
@@ -183,6 +186,8 @@ const zCloset = ROOM.largo / 2 + ROOM.fondoPuerta / 2;
 const enRepisa = (objeto: THREE.Group, url: string, n: number, dz: number, giro = 0) =>
   crearRecuerdo(objeto, url, room, -D + 0.105, REPISAS[n].y + 0.015, REPISAS[n].z + dz, Math.PI / 2 + giro);
 
+const rSonajero = crearRecuerdo(sonajero(), '', cajones[3], 0.02, 0.005, 0.08, 0.5, true);
+const sonajeo = crearSonajeo(listener, rSonajero.objeto, rig);
 const disfraz = crearRecuerdo(disfrazElfo(), AUDIOS.disfraz, room, D - 0.8, BARRA_CLOSET - 0.49, zCloset, Math.PI + 0.35);
 const rPelota = crearRecuerdo(pelota(), AUDIOS.pelota, room, D - 0.62, 0, zCloset - 0.04, 0);
 const recuerdos: Recuerdo[] = [
@@ -195,7 +200,7 @@ const recuerdos: Recuerdo[] = [
   enRepisa(ranita(), AUDIOS.ranita, 1, 0.02),
   enRepisa(leoncito(), AUDIOS.leoncito, 1, -0.17, 0.1),
   // En los cajones: 0 a 3 la columna de la puerta y 4 a 7 la de la ventana, de abajo hacia arriba.
-  crearRecuerdo(sonajero(), AUDIOS.sonajero, cajones[3], 0.02, 0.005, 0.08, 0.5),
+  rSonajero,
   crearRecuerdo(zapatitos(), AUDIOS.zapatitos, cajones[7], 0.03, 0.005, 0.1, Math.PI / 2),
   disfraz,
   rPelota,
@@ -292,7 +297,7 @@ function reproducir(r: Recuerdo) {
   for (const otro of recuerdos) otro.enEspera = false;
   if (r.sonido.buffer) r.sonido.play();
   else r.enEspera = Boolean(r.url);
-  estado.textContent = r.enEspera ? 'Cargando el audio…' : r.sonido.buffer || r === rPelota ? '' : 'Este recuerdo todavía no tiene audio';
+  estado.textContent = r.enEspera ? 'Cargando el audio…' : r.sonido.buffer || r === rPelota || r === rSonajero ? '' : 'Este recuerdo todavía no tiene audio';
 }
 
 const raycaster = new THREE.Raycaster();
@@ -370,6 +375,20 @@ function lanzarPelota(control: THREE.Object3D) {
   bola.lanzar(v.multiplyScalar(1.2));
 }
 
+// El sonajero suena según cómo se mueve, y cada choque se siente en el control.
+function moverSonajero(dt: number) {
+  const control = [...enMano].find(([, r]) => r === rSonajero)?.[0];
+  const solo = sonajeo.agitandoSolo();
+  const fuerza = sonajeo.actualizar(dt, Boolean(control));
+  if (solo) {
+    rSonajero.mancha.visible = !sonajeo.agitandoSolo();
+    renderer.shadowMap.needsUpdate = true;
+  }
+  if (!control || !fuerza) return;
+  const { gamepad } = (control.userData.fuente ?? {}) as XRInputSource;
+  void gamepad?.hapticActuators?.[0]?.pulse(Math.min(0.8, 0.1 + fuerza), 15);
+}
+
 function soltar(control: THREE.Object3D) {
   const r = enMano.get(control);
   if (!r) return;
@@ -407,6 +426,12 @@ for (const i of [0, 1]) {
       control.add(r.objeto);
       r.objeto.position.set(0, -0.1, -0.12);
       r.objeto.rotation.set(0, 0, 0);
+      if (r === rSonajero) {
+        // Se toma por el mango, con la esfera hacia adelante.
+        r.objeto.position.set(0, -0.03, -0.05);
+        r.objeto.rotation.set(0.5, Math.PI, 0);
+        sonajeo.tomar();
+      }
       r.objeto.children[0].castShadow = false;
       r.mancha.visible = false;
       renderer.shadowMap.needsUpdate = true;
@@ -419,6 +444,7 @@ for (const i of [0, 1]) {
     rig.position.x += piso.x - cabeza.x;
     rig.position.z += piso.z - cabeza.z;
   });
+  control.addEventListener('connected', (e) => { control.userData.fuente = e.data; });
   control.addEventListener('selectend', () => soltar(control));
   control.addEventListener('disconnected', () => soltar(control));
 }
@@ -519,6 +545,7 @@ canvas.addEventListener('pointerup', (e) => {
     void listener.context.resume();
     bola.lanzar(camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().multiplyScalar(2.2).setY(2.4));
   }
+  if (r === rSonajero) sonajeo.agitarSolo();
   if (r.sonido.isPlaying) r.sonido.stop();
   else reproducir(r);
 });
@@ -554,8 +581,9 @@ renderer.setAnimationLoop((t) => {
   album.actualizar(dt);
   seguirMano();
   moverPelota(dt);
-  musica.actualizar(dt, recuerdos.some((r) => r.sonido.isPlaying) || cuadros.some((c) => c.reproduciendo()));
-  for (const r of recuerdos) if (r.icono) animarIcono(r.icono, reloj.getElapsed(), r.sonido.isPlaying);
+  moverSonajero(dt);
+  musica.actualizar(dt, sonajeo.sonando() || recuerdos.some((r) => r.sonido.isPlaying) || cuadros.some((c) => c.reproduciendo()));
+  for (const r of recuerdos) if (r.icono) animarIcono(r.icono, reloj.getElapsed(), r.sonido.isPlaying || (r === rSonajero && sonajeo.sonando()));
   for (const m of moviles) if (m.actualizar(dt)) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
 });

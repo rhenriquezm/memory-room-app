@@ -16,8 +16,7 @@ export const AUDIOS = {
   ranita: '',
   leoncito: '',
   // Escondidos en los cajones y el clóset. Vacío = todavía sin audio.
-  // El del sonajero es sintético y va en public/, no en media/.
-  sonajero: '/sonidos/sonajero.m4a',
+  // El sonajero no usa grabación: suena según cómo se mueve (src/sonajeo.ts).
   zapatitos: '',
   disfraz: '',
   pelota: '',
