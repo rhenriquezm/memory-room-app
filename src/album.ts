@@ -41,10 +41,15 @@ function crearPagina(url: string | undefined, avisar: (texto: string) => void) {
 
 export function crearAlbum(avisar: (texto: string) => void) {
   const { textura: portada, c } = crearPagina(undefined, avisar);
-  c.fillStyle = '#7a5a3c';
-  c.textAlign = 'center';
-  c.font = 'italic 76px Georgia, serif';
-  c.fillText(ALBUM.titulo, 390, 520, 700);
+  const fuente = "500 72px 'Google Sans'";
+  // Un lienzo no espera a la fuente: el título se escribe cuando ya cargó.
+  void document.fonts.load(fuente, ALBUM.titulo).catch(() => {}).then(() => {
+    c.fillStyle = '#7a5a3c';
+    c.textAlign = 'center';
+    c.font = `${fuente}, system-ui, sans-serif`;
+    c.fillText(ALBUM.titulo, 390, 520, 700);
+    portada.needsUpdate = true;
+  });
 
   // Se ven de a dos: 0-1, 2-3, 4-5...
   const paginas = [portada, ...ALBUM.fotos.map((url) => crearPagina(url, avisar).textura)];
