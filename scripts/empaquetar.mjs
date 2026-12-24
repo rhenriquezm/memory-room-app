@@ -1,7 +1,7 @@
 // Arma publicar/memory-room.zip, listo para subir al hosting: la app compilada
 // y solo los archivos de media/ que usa src/config.ts, con las fotos sin metadatos.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { ALBUM, AUDIOS, CUADROS } from '../src/config.ts';
@@ -41,6 +41,7 @@ for (const r of new Set(usados)) {
   } else {
     copyFileSync(origen, destino);
   }
+  chmodSync(destino, 0o644); // si no, el hosting puede responder 403
 }
 rmSync(tmp, { recursive: true });
 if (faltan) process.exit(1);

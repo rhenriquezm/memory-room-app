@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { HUECO_PUERTA, ORDENADA, ROOM } from './config';
+import { VENTANA } from './fisica';
+import horneada from './luz.json';
 import * as tex from './texturas';
 
 // Ejes: x+ es la pared de la cama, z- la ventana, z+ la puerta y el clóset.
@@ -10,14 +12,20 @@ const H = ROOM.alto;
 
 const mat = (color: number) => new THREE.MeshLambertMaterial({ color });
 const conMapa = (map: THREE.Texture) => new THREE.MeshLambertMaterial({ map });
-const MURO = conMapa(tex.pared());
+const MURO = new THREE.MeshPhongMaterial({
+  map: tex.pared(), bumpMap: tex.relievePared(), bumpScale: 0.25, specular: 0x080808, shininess: 8,
+});
 const LISO = mat(0xeae6de);
 const BLANCO = mat(0xf8f7f4);
 const LACA = new THREE.MeshPhongMaterial({ color: 0xf6f5f2, specular: 0x222222, shininess: 40 });
 const RANURA = mat(0xb5b1aa);
-const ALFOMBRA = conMapa(tex.alfombra());
-export const MADERA = conMapa(tex.madera());
-const METAL = new THREE.MeshPhongMaterial({ color: 0xa9a7a3, specular: 0xffffff, shininess: 90 });
+const ALFOMBRA = new THREE.MeshPhongMaterial({
+  map: tex.alfombra(), bumpMap: tex.relieveAlfombra(), bumpScale: 2.5, specular: 0x000000,
+});
+const VETA = tex.madera();
+export const MADERA = new THREE.MeshPhongMaterial({ map: VETA, bumpMap: VETA, bumpScale: 0.4, specular: 0x1c1712, shininess: 28 });
+// Su reflejo del entorno (envMap) se asigna en main.ts.
+export const METAL = new THREE.MeshStandardMaterial({ color: 0xc9c6c0, metalness: 1, roughness: 0.28 });
 
 // UV en metros según la cara, para que las texturas no se estiren.
 function uvMetros(origen: THREE.BufferGeometry) {
@@ -55,11 +63,53 @@ export function pieza(padre: THREE.Object3D, m: THREE.Material, w: number, h: nu
   return poner(padre, uvMetros(new RoundedBoxGeometry(w, h, d, radio > 0.02 ? 4 : 2, r)), m, x, y, z);
 }
 
-// Muro, suelo o cielo: no proyecta sombra.
+// Muro, suelo o cielo.
 function plano(padre: THREE.Object3D, m: THREE.Material, w: number, h: number, d: number,
   x: number, y: number, z: number) {
   const g = new THREE.BoxGeometry(w, h, d);
-  return poner(padre, m === MURO ? g : uvMetros(g), m, x, y, z, false);
+  return poner(padre, m === MURO ? g : uvMetros(g), m, x, y, z);
+}
+
+// Superficies con luz precalculada: qué coordenadas del mundo recorre cada mapa.
+type Superficie = keyof typeof horneada;
+const F0 = ROOM.fondoPuerta;
+const enX = (p: THREE.Vector3) => (p.x + W) / (2 * W);
+const enZ = (p: THREE.Vector3) => (p.z + L) / (2 * L + F0);
+const enY = (p: THREE.Vector3) => p.y / H;
+const RECORRIDO: Record<Superficie, [(p: THREE.Vector3) => number, (p: THREE.Vector3) => number]> = {
+  suelo: [enX, enZ], techo: [enX, enZ], norte: [enX, enY], sur: [enX, enY], oeste: [enZ, enY], este: [enZ, enY],
+  cama: [(p) => (p.x - (W - 0.99)) / 0.99, (p) => (p.z + L) / 1.95],
+};
+const iluminados = new Map<string, THREE.Material>();
+
+// Aplica a una pieza fija la luz calculada por scripts/hornear.mjs.
+function iluminar(malla: THREE.Mesh, nombre: Superficie) {
+  const original = malla.material as THREE.MeshPhongMaterial;
+  const clave = `${nombre}-${original.uuid}`;
+  if (!iluminados.has(clave)) {
+    const { w, h, datos } = horneada[nombre];
+    const t = new THREE.DataTexture(Uint8Array.from(atob(datos), (c) => c.charCodeAt(0)), w, h, THREE.RedFormat);
+    t.unpackAlignment = 1;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.channel = 1;
+    t.needsUpdate = true;
+    const m = original.clone();
+    m.aoMap = t;
+    iluminados.set(clave, m);
+  }
+  malla.material = iluminados.get(clave)!;
+  malla.updateWorldMatrix(true, false);
+  const g = malla.geometry;
+  const uv = new Float32Array(g.attributes.position.count * 2);
+  const p = new THREE.Vector3();
+  const [fu, fv] = RECORRIDO[nombre];
+  for (let i = 0; i < uv.length / 2; i++) {
+    p.fromBufferAttribute(g.attributes.position, i).applyMatrix4(malla.matrixWorld);
+    uv.set([fu(p), fv(p)], i * 2);
+  }
+  g.setAttribute('uv1', new THREE.BufferAttribute(uv, 2));
+  // La pintura también usa coordenadas del muro completo.
+  if (original === MURO) g.setAttribute('uv', new THREE.BufferAttribute(uv.slice(), 2));
 }
 
 function almohada(m: THREE.Material, w: number, d: number, grosor: number) {
@@ -115,13 +165,18 @@ export function buildRoom() {
   // Suelo, cielo y muros. La puerta queda al fondo de un hueco.
   const suelo = plano(room, ALFOMBRA, ROOM.ancho, 0.05, ROOM.largo, 0, -0.025, 0);
   const sueloHueco = plano(room, ALFOMBRA, HUECO_PUERTA, 0.05, F, centro, -0.025, L + F / 2);
-  plano(room, BLANCO, ROOM.ancho, 0.05, ROOM.largo, 0, H + 0.025, 0);
-  plano(room, BLANCO, HUECO_PUERTA, 0.05, F, centro, H + 0.025, L + F / 2);
-  plano(room, MURO, ROOM.ancho, H, 0.1, 0, H / 2, -L - 0.05);
-  plano(room, MURO, 0.1, H, ROOM.largo + F, -W - 0.05, H / 2, F / 2);
-  plano(room, MURO, 0.1, H, ROOM.largo, W + 0.05, H / 2, 0);
-  plano(room, MURO, W - 1.05 - p1, H, 0.1, (p1 + W - 1.05) / 2, H / 2, L + 0.05);
-  plano(room, LISO, 1.05, H - 2.35, 0.03, W - 0.525, (H + 2.35) / 2, L + 0.015);
+  for (const m of [suelo, sueloHueco]) iluminar(m, 'suelo');
+  iluminar(plano(room, BLANCO, ROOM.ancho, 0.05, ROOM.largo, 0, H + 0.025, 0), 'techo');
+  iluminar(plano(room, BLANCO, HUECO_PUERTA, 0.05, F, centro, H + 0.025, L + F / 2), 'techo');
+  // Pared de la ventana, con su abertura para que entre el sol.
+  const { x0: v0, x1: v1, y0, y1 } = VENTANA;
+  for (const [xa, xb, ya, yb] of [[-W, v0, 0, H], [v1, W, 0, H], [v0, v1, 0, y0], [v0, v1, y1, H]]) {
+    iluminar(plano(room, MURO, xb - xa, yb - ya, 0.1, (xa + xb) / 2, (ya + yb) / 2, -L - 0.05), 'norte');
+  }
+  iluminar(plano(room, MURO, 0.1, H, ROOM.largo + F, -W - 0.05, H / 2, F / 2), 'oeste');
+  iluminar(plano(room, MURO, 0.1, H, ROOM.largo, W + 0.05, H / 2, 0), 'este');
+  iluminar(plano(room, MURO, W - 1.05 - p1, H, 0.1, (p1 + W - 1.05) / 2, H / 2, L + 0.05), 'sur');
+  iluminar(plano(room, LISO, 1.05, H - 2.35, 0.03, W - 0.525, (H + 2.35) / 2, L + 0.015), 'sur');
   plano(room, LISO, 0.1, H, F - 0.002, p1 + 0.0501, H / 2, L + F / 2);
 
   // Guardapolvos y cornisas.
@@ -148,8 +203,14 @@ export function buildRoom() {
   plano(room, conMapa(tex.parquet()), 1.4, 0.05, 1, centro, -0.025, fin + 0.5);
   plano(room, MURO, 1.4, H, 0.05, centro, H / 2, fin + 1.02);
   pieza(room, BLANCO, 1.4, 0.08, 0.014, centro, 0.04, fin + 0.985, 0.004);
-  for (const lado of [-0.7, 0.7]) plano(room, LISO, 0.05, H, 0.9, centro + lado, H / 2, fin + 0.55);
-  plano(room, BLANCO, 1.4, 0.05, 0.9, centro, H + 0.025, fin + 0.55);
+  for (const lado of [-0.7, 0.7]) plano(room, LISO, 0.05, H, 1.02, centro + lado, H / 2, fin + 0.51);
+  plano(room, BLANCO, 1.45, 0.05, 1.06, centro, H + 0.025, fin + 0.52);
+
+  // Plafón del pasillo.
+  const plafon = poner(room, new THREE.SphereGeometry(0.15, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6b6458 }), centro, H, fin + 0.6, false);
+  plafon.scale.y = -0.4;
+  (plafon.material as THREE.Material).side = THREE.DoubleSide;
 
   const puerta = new THREE.Group();
   puerta.position.set(-W + 0.06, 0, fin);
@@ -207,6 +268,26 @@ export function buildRoom() {
     new THREE.MeshLambertMaterial({ map: tex.persiana(8), transparent: true, emissive: 0x1c1c1e }));
   tela.position.set(vx, vy + 0.02, -L + 0.05);
   room.add(tela);
+  // Solo proyectan la sombra de las franjas opacas; no se ven.
+  const invisible = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  // Lo mismo para el techo y el exterior: evitan que el sol se cuele al pasillo.
+  for (const [w, h, d, x, y, z] of [
+    [4, 0.1, 5, 0, H + 0.12, 0.6], [2, H + 0.2, 1.3, centro + 1.75, H / 2, fin + 0.6],
+    [0.3, H + 0.2, 1.6, centro - 0.9, H / 2, fin + 0.45],
+  ]) {
+    const tapa = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), invisible);
+    tapa.position.set(x, y, z);
+    tapa.castShadow = true;
+    tapa.raycast = () => {};
+    room.add(tapa);
+  }
+  for (let i = 0; i < 8; i++) {
+    const franja = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.081, 0.004), invisible);
+    franja.position.set(vx, vy + 0.62 - (i + 0.27) * 0.15, -L + 0.045);
+    franja.castShadow = true;
+    franja.raycast = () => {};
+    room.add(franja);
+  }
   pieza(room, BLANCO, 1.36, 0.075, 0.075, vx, vy + 0.655, -L + 0.045, 0.02);
   pieza(room, BLANCO, 1.32, 0.022, 0.022, vx, vy - 0.585, -L + 0.05, 0.01);
   poner(room, new THREE.CylinderGeometry(0.0018, 0.0018, 1.35, 6), BLANCO, vx + 0.71, 1.55, -L + 0.06);
@@ -227,7 +308,7 @@ export function buildRoom() {
   }
   const c = tex.colcha();
   const COLCHA = new THREE.MeshPhongMaterial({ map: c.color, bumpMap: c.relieve, bumpScale: 5, specular: 0x0c0c0c, shininess: 12 });
-  pieza(cama, COLCHA, 0.98, 0.25, 1.93, 0, 0.395, 0, 0.06);
+  iluminar(pieza(cama, COLCHA, 0.98, 0.25, 1.93, 0, 0.395, 0, 0.06), 'cama');
 
   const azul = almohada(conMapa(tex.telaAzul()), 0.66, 0.42, 0.15);
   azul.position.set(-0.02, 0.63, -0.84);
@@ -276,19 +357,6 @@ export function buildRoom() {
     for (const i of [0, 1]) pieza(room, plastico, 0.62, 0.27, 0.42, -W + 0.4, 0.14 + i * 0.29, -L + 0.25, 0.03);
     pieza(room, mat(0xc0503f), 0.45, 0.1, 0.32, -W + 0.4, 0.62, -L + 0.25);
   }
-
-  // Sombras de contacto en la alfombra.
-  const sombra = new THREE.MeshBasicMaterial({ map: tex.sombraSuave(), transparent: true, depthWrite: false });
-  for (const [w, d, x, z] of [[1.3, 2.25, W - 0.5, -L + 0.985], [0.72, 1.02, -W + 0.215, 0.05]]) {
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, d), sombra);
-    s.rotation.x = -Math.PI / 2;
-    s.position.set(x, 0.003, z);
-    s.raycast = () => {}; // no estorba al apuntar al suelo
-    room.add(s);
-  }
-
-  // Lo adosado a la pared de la ventana no debe tapar la luz que entra por ella.
-  for (const o of room.children) if (o instanceof THREE.Mesh && o.position.z < -L + 0.1) o.castShadow = false;
 
   return { room, suelos: [suelo, sueloHueco], moviles, cajones };
 }

@@ -8,7 +8,8 @@
     "build": "\"$npm_node_execpath\" node_modules/typescript/bin/tsc --noEmit && \"$npm_node_execpath\" node_modules/vite/bin/vite.js build",
     "preview": "\"$npm_node_execpath\" node_modules/vite/bin/vite.js preview",
     "visor": "sh scripts/visor.sh",
-    "empaquetar": "\"$npm_node_execpath\" scripts/empaquetar.mjs"
+    "empaquetar": "\"$npm_node_execpath\" scripts/empaquetar.mjs",
+    "hornear": "\"$npm_node_execpath\" scripts/hornear.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

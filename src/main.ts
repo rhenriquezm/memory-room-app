@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { crearAlbum } from './album';
 import { AUDIOS, CUADROS, HUECO_PUERTA, ROOM } from './config';
 import { crearCuadro } from './cuadro';
 import { caballito, osito } from './peluche';
 import { crearMusica } from './musica';
-import { Pelota } from './fisica';
+import { Pelota, SOL } from './fisica';
+import { manchaSuave } from './texturas';
 import { disfrazElfo, pelota, prenda, ropaDoblada, sonajero, zapatitos } from './objetos';
 import { ruta } from './ruta';
-import { BARRA_CLOSET, REPISA_CLOSET, buildRoom } from './room';
+import { BARRA_CLOSET, METAL, REPISA_CLOSET, buildRoom } from './room';
 
 const estado = document.getElementById('estado')!;
 
@@ -27,16 +29,25 @@ renderer.shadowMap.needsUpdate = true;
 document.body.append(renderer.domElement, VRButton.createButton(renderer));
 
 const scene = new THREE.Scene();
-scene.add(new THREE.HemisphereLight(0xffffff, 0xe8e1d7, 2.7));
-const sol = new THREE.DirectionalLight(0xfff1dc, 1.1);
-sol.position.set(0.7, 2.8, -1.1);
-sol.target.position.set(-0.1, 0, 0.2);
+scene.add(new THREE.HemisphereLight(0xfffaf2, 0xeadfce, 2.85));
+// Luz suave que llega desde la ventana y da volumen, sin sombras.
+const relleno = new THREE.DirectionalLight(0xf4f7ff, 0.45);
+relleno.position.set(-0.3, 1.6, -1.4);
+scene.add(relleno);
+// Sol: solo entra por la ventana, entre las franjas de la persiana.
+const sol = new THREE.DirectionalLight(0xffdca8, 2.1);
+sol.position.set(-SOL[0] * 5, -SOL[1] * 5, -SOL[2] * 5 + 0.3);
+sol.target.position.set(0, 0, 0.3);
 sol.castShadow = true;
 sol.shadow.mapSize.set(2048, 2048);
-Object.assign(sol.shadow.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 0.1, far: 6 });
-sol.shadow.normalBias = 0.015;
-sol.shadow.radius = 4;
+Object.assign(sol.shadow.camera, { left: -2.2, right: 2.2, top: 3.2, bottom: -2.6, near: 0.5, far: 11 });
+sol.shadow.normalBias = 0.012;
+sol.shadow.radius = 5;
 scene.add(sol, sol.target);
+// Entorno para los reflejos de los metales.
+const pmrem = new THREE.PMREMGenerator(renderer);
+METAL.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+pmrem.dispose();
 
 const { room, suelos, moviles, cajones } = buildRoom();
 scene.add(room);
@@ -97,7 +108,12 @@ renderer.xr.addEventListener('sessionend', vistaPlana);
 const listener = new THREE.AudioListener();
 camera.add(listener);
 
+const MANCHA = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const sombraContacto = new THREE.MeshBasicMaterial({ map: manchaSuave(), transparent: true, depthWrite: false });
+
 interface Recuerdo {
+  mancha: THREE.Mesh;
+  colgado?: boolean;
   objeto: THREE.Group;
   sonido: THREE.PositionalAudio;
   padre: THREE.Object3D;
@@ -126,7 +142,15 @@ function crearRecuerdo(objeto: THREE.Group, url: string, padre: THREE.Object3D,
     new THREE.AudioLoader().load(ruta(url), (buffer) => sonido.setBuffer(buffer), undefined,
       () => { estado.textContent = `No se pudo cargar ${url}`; });
   }
-  const r = { objeto, sonido, padre, casa: objeto.position.clone(), giro };
+  // Sombra de contacto, que queda en su lugar y se oculta al tomarlo.
+  const mancha = new THREE.Mesh(MANCHA, sombraContacto);
+  mancha.scale.set(medida.x * 1.5, 1, medida.z * 1.5);
+  mancha.position.set(x, y + 0.003, z);
+  mancha.rotation.y = giro;
+  mancha.raycast = () => {};
+  padre.add(mancha);
+
+  const r = { mancha, objeto, sonido, padre, casa: objeto.position.clone(), giro } as Recuerdo;
   objeto.userData.recuerdo = r;
   return r;
 }
@@ -142,6 +166,9 @@ const recuerdos: Recuerdo[] = [
   crearRecuerdo(disfrazElfo(), AUDIOS.disfraz, room, D - 0.8, BARRA_CLOSET - 0.49, zCloset, Math.PI + 0.35),
   crearRecuerdo(pelota(), AUDIOS.pelota, room, D - 0.62, 0, zCloset - 0.04, 0),
 ];
+// El disfraz cuelga y la pelota lleva su propia sombra.
+recuerdos[4].colgado = true;
+recuerdos[4].mancha.visible = recuerdos[5].mancha.visible = false;
 
 // La pelota no vuelve a su lugar: se suelta, se lanza y rebota.
 const RADIO = 0.09;
@@ -307,6 +334,7 @@ function soltar(control: THREE.Object3D) {
   r.objeto.position.copy(r.casa);
   r.objeto.rotation.set(0, r.giro, 0);
   r.objeto.children[0].castShadow = true;
+  r.mancha.visible = !r.colgado;
   renderer.shadowMap.needsUpdate = true;
 }
 
@@ -329,6 +357,7 @@ for (const i of [0, 1]) {
       r.objeto.position.set(0, -0.1, -0.12);
       r.objeto.rotation.set(0, 0, 0);
       r.objeto.children[0].castShadow = false;
+      r.mancha.visible = false;
       renderer.shadowMap.needsUpdate = true;
       reproducir(r);
       return;

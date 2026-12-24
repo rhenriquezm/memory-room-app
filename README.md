@@ -112,6 +112,7 @@ Sin `FTP_SERVIDOR` solo se compila.
 | `src/fisica.ts` | Rebotes de la pelota |
 | `src/album.ts`, `src/cuadro.ts` | Álbum y cuadros con video |
 | `src/texturas.ts` | Texturas dibujadas por código |
+| `src/luz.json` | Luz precalculada; se regenera con `npm run hornear` si cambian las medidas o los muebles grandes |
 
 ## Estado
 

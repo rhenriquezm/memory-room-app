@@ -69,6 +69,22 @@ export function alfombra() {
     tono([172, 163, 152], 0.62 + 0.42 * fino(u, v) + 0.2 * medio(u, v) + 0.1 * grande(u, v))), 0.6);
 }
 
+// Relieve de los mechones de la alfombra.
+export function relieveAlfombra() {
+  const fino = ruido(170, 11);
+  const medio = ruido(60, 12);
+  return medir(pintar(512, 512, (u, v) => Array(3).fill(255 * (0.7 * fino(u, v) + 0.3 * medio(u, v))), false), 0.6);
+}
+
+// Pintura apenas rugosa, como de rodillo.
+export function relievePared() {
+  const a = ruido(90, 73);
+  const b = ruido(200, 74);
+  const t = pintar(512, 512, (u, v) => Array(3).fill(255 * (0.6 * a(u, v) + 0.4 * b(u, v))), false);
+  t.repeat.set(5, 5);
+  return t;
+}
+
 export function madera(clara = [205, 168, 122]) {
   const veta = ruido(4, 21, 60);
   const fina = ruido(8, 22, 220);
@@ -139,17 +155,9 @@ export function pared() {
   const mancha = ruido(5, 71);
   const grano = ruido(128, 72);
   return pintar(256, 256, (u, v) => {
-    const borde = (d: number) => 1 - 0.17 * Math.exp(-d * 13);
+    const borde = (d: number) => 1 - 0.04 * Math.exp(-d * 13);
     return tono([241, 237, 229],
       borde(u) * borde(1 - u) * borde(v) * borde(1 - v) * (0.965 + 0.025 * mancha(u, v) + 0.015 * grano(u, v)));
-  });
-}
-
-// Sombra de contacto bajo los muebles.
-export function sombraSuave() {
-  return pintar(128, 128, (u, v) => {
-    const d = (x: number) => THREE.MathUtils.smoothstep(Math.min(x, 1 - x), 0, 0.2);
-    return [30, 24, 20, 130 * d(u) * d(v)];
   });
 }
 
@@ -182,4 +190,12 @@ export function persiana(franjas: number) {
 export function pelo() {
   const r = azar(101);
   return pintar(64, 64, () => Array(3).fill(255 * r()), false);
+}
+
+// Mancha redonda y difusa para la sombra de contacto.
+export function manchaSuave() {
+  return pintar(64, 64, (u, v) => {
+    const d = Math.min(1, Math.hypot(u - 0.5, v - 0.5) * 2);
+    return [34, 26, 20, 150 * (1 - d) ** 1.5];
+  });
 }

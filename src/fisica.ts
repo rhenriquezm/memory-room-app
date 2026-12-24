@@ -12,7 +12,11 @@ const X_HUECO = -W + HUECO_PUERTA;
 const caja = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) =>
   new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
 
-const FIJAS = [
+// Ventana y dirección de los rayos del sol. También los usa scripts/hornear.mjs.
+export const VENTANA = { x0: -0.95, x1: 0.35, y0: 0.975, y1: 2.225 };
+export const SOL: [number, number, number] = [0.2, -0.72, 0.92];
+
+export const FIJAS = [
   caja(W - 0.99, W, 0, 0.52, -L, -L + 1.95), // cama
   caja(-W, -W + 0.43, 0, 0.8, -0.32, 0.42), // cómoda
   caja(-W, -W + 0.31, 0.8, 1.14, -0.23, 0.33), // álbum
@@ -20,9 +24,9 @@ const FIJAS = [
   caja(X_HUECO, X_CLOSET, 0, ROOM.alto, L, L + F), // muro entre la puerta y el clóset
   caja(X_CLOSET, W, 0, ROOM.alto, L + F - 0.04, L + F + 0.1), // fondo del clóset
   caja(X_CLOSET, W, 2.35, ROOM.alto, L, L + F), // sobre el clóset
-  caja(-W, -W + 0.23, 0, 2.03, L + F - 0.74, L + F), // hoja de la puerta
+  caja(-W, -W + 0.23, 0, 2.03, L + F - 0.74, L + F), // hoja de la puerta (siempre la última)
 ];
-const HOJAS_CLOSET = [
+export const HOJAS_CLOSET = [
   caja(X_CLOSET, W - 0.525, 0, 2.35, L - 0.02, L + 0.01),
   caja(W - 0.525, W, 0, 2.35, L - 0.02, L + 0.01),
 ];
