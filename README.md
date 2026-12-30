@@ -10,6 +10,7 @@ Hecha con [Three.js](https://threejs.org), WebXR, TypeScript y Vite. La habitaci
 - Ver videos en el televisor y cambiarlos con el control remoto, que está sobre la cama.
 - Hojear un álbum de fotos.
 - Encender y apagar la luz con el interruptor junto a la puerta.
+- Cerrar la cortina para oscurecer la pieza de día, o subirla para ver todo el paisaje. Cada toque pasa a la siguiente posición.
 - Ver pasar el día por la ventana: la luz de afuera sigue la hora real de Santiago de Chile.
 - Lanzar la pelota, que rebota y se queda donde caiga.
 - Abrir los cajones y el clóset para encontrar más recuerdos, y abrir o cerrar la puerta.
@@ -51,7 +52,7 @@ WebXR exige HTTPS o `localhost`; el comando usa `adb reverse` para que `localhos
 | Acción | Visor | Computador |
 |---|---|---|
 | Tomar un recuerdo y escucharlo | Apuntar y mantener el gatillo | Clic (otro clic lo detiene) |
-| Ver un video, pasar página, abrir cajones, clóset y puerta | Apuntar y pulsar el gatillo | Clic |
+| Ver un video, pasar página, abrir cajones, clóset y puerta, mover la cortina | Apuntar y pulsar el gatillo | Clic |
 | Usar el control remoto | Tomarlo con el gatillo: A/X siguiente, B/Y anterior, agarre pausa, hundir la palanca apaga. El botón rojo también se puede apuntar con la otra mano | Clic para tomarlo, clic en sus botones (el rojo apaga y enciende) y clic en él para dejarlo |
 | Lanzar la pelota | Tomarla y soltar el gatillo al mover la mano | Clic |
 | Moverse | Joystick izquierdo, o apuntar al suelo y pulsar el gatillo | WASD o flechas |
@@ -120,7 +121,8 @@ Sin `FTP_SERVIDOR` solo se compila.
 | `src/comoda.ts` | Objetos sobre la cómoda |
 | `src/medidas.ts` | Posición de la cómoda y las repisas |
 | `src/sonajeo.ts` | Sonajero que suena según cómo se agita |
-| `src/chapa.ts` | Sonido de la chapa de la puerta |
+| `src/persiana.ts` | Cortina roller de franjas |
+| `src/chapa.ts` | Sonidos de la puerta, el interruptor y la cortina |
 | `src/sombras.ts` | Sombras de contacto de muebles, televisor y objetos |
 | `src/icono.ts` | Nota musical sobre los recuerdos con audio |
 | `src/fusionar.ts` | Une piezas fijas para que el visor dibuje menos |

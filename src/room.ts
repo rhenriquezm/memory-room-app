@@ -7,6 +7,7 @@ import { atenuar, conLuz, mapaDeLuz, type Superficie } from './luz';
 import {
   ALFOMBRA, ARCE, COLCHA, LACA, MADERA, MADERA_H, MADERA_SOMBRA, METAL, MURO, PAISAJE, PISO, copiar, tela,
 } from './materiales';
+import { crearPersiana } from './persiana';
 import { diagonal, moldura, vetaFina, type Punto } from './molduras';
 import * as tex from './texturas';
 
@@ -357,14 +358,8 @@ export function buildRoom() {
   }
   pieza(room, LACA, 0.045, 1.25, 0.02, vx, vy, -L + 0.012);
   pieza(room, LACA, 1.42, 0.025, 0.08, vx, vy - 0.675, -L + 0.04);
-  const lienzo = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 1.2),
-    new THREE.MeshLambertMaterial({ map: tex.persiana(8), transparent: true, emissive: 0x1c1c1e }));
-  atenuar(lienzo.material);
-  lienzo.position.set(vx, vy + 0.02, -L + 0.05);
-  room.add(lienzo);
-  // Solo proyectan la sombra de las franjas opacas; no se ven.
+  // Techo y exterior: no se ven, solo evitan que el sol se cuele al pasillo.
   const invisible = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-  // Lo mismo para el techo y el exterior: evitan que el sol se cuele al pasillo.
   for (const [w, h, d, x, y, z] of [
     [4, 0.1, 5, 0, H + 0.12, 0.6], [2, H + 0.2, 1.3, centro + 1.75, H / 2, fin + 0.6],
     [0.3, H + 0.2, 1.6, centro - 0.9, H / 2, fin + 0.45],
@@ -375,15 +370,9 @@ export function buildRoom() {
     tapa.raycast = () => {};
     room.add(tapa);
   }
-  for (let i = 0; i < 8; i++) {
-    const franja = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.081, 0.004), invisible);
-    franja.position.set(vx, vy + 0.62 - (i + 0.27) * 0.15, -L + 0.045);
-    franja.castShadow = true;
-    franja.raycast = () => {};
-    room.add(franja);
-  }
   pieza(room, BLANCO, 1.36, 0.075, 0.075, vx, vy + 0.655, -L + 0.045, 0.02);
-  pieza(room, BLANCO, 1.32, 0.022, 0.022, vx, vy - 0.585, -L + 0.05, 0.01);
+  const persiana = crearPersiana(pieza(room, BLANCO, 1.32, 0.022, 0.022, 0, 0, 0, 0.01));
+  room.add(persiana.grupo);
   poner(room, new THREE.CylinderGeometry(0.0018, 0.0018, 1.35, 6), BLANCO, vx + 0.71, vy - 0.05, -L + 0.06);
 
   // Enchufe bajo la ventana.
@@ -513,5 +502,5 @@ export function buildRoom() {
   const movilPuerta = new Movil(puerta, girarPuerta);
   moviles.push(movilPuerta);
 
-  return { room, suelos: [suelo, sueloHueco], moviles, cajones, puerta: { grupo: puerta, movil: movilPuerta, girar: girarPuerta }, luz: { interruptor, tecla } };
+  return { room, suelos: [suelo, sueloHueco], moviles, cajones, puerta: { grupo: puerta, movil: movilPuerta, girar: girarPuerta }, luz: { interruptor, tecla }, persiana };
 }

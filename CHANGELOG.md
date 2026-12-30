@@ -2,6 +2,11 @@
 
 El primer número sube con cambios muy grandes, el segundo con novedades y el tercero con correcciones.
 
+## 1.2.0 — 2026-12-30
+
+- Cortina roller que funciona: se cierra para oscurecer la pieza de día, se sube entera o queda con las franjas abiertas.
+- El pasto de afuera ya no se ve estirado al mirar hacia abajo por la ventana.
+
 ## 1.1.0 — 2026-12-30
 
 - Televisor con control remoto en lugar de los cuadros: encender, apagar, pausar y cambiar de video. Al encender aparece Memory Room TV, y la pantalla ilumina la habitación.

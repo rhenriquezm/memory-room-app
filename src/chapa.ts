@@ -51,3 +51,33 @@ export function crearClic(listener: THREE.AudioListener, padre: THREE.Object3D) 
     sonido.play();
   };
 }
+
+// Roce de la cortina con el tictac de su cadena: suena mientras se mueve.
+export function crearRoce(listener: THREE.AudioListener, padre: THREE.Object3D, lugar: THREE.Vector3) {
+  const { sampleRate } = listener.context;
+  const buffer = listener.context.createBuffer(1, sampleRate, sampleRate);
+  const datos = buffer.getChannelData(0);
+  const cuenta = sampleRate / 20; // 20 cuentas de la cadena por segundo
+  let grave = 0;
+  for (let i = 0; i < datos.length; i++) {
+    const ruido = Math.random() - 0.5;
+    grave += (ruido - grave) * 0.12;
+    const t = (i % cuenta) / sampleRate;
+    datos[i] = 0.35 * grave + 0.16 * ruido * Math.exp(-t * 420) + 0.05 * Math.sin(2 * Math.PI * 1900 * t) * Math.exp(-t * 300);
+  }
+  const sonido = new THREE.PositionalAudio(listener);
+  sonido.setBuffer(buffer);
+  sonido.setLoop(true);
+  sonido.setRefDistance(0.8);
+  sonido.setVolume(0.7);
+  sonido.position.copy(lugar);
+  padre.add(sonido);
+  return (suena: boolean) => {
+    if (suena === sonido.isPlaying) return;
+    if (!suena) sonido.stop();
+    else {
+      void listener.context.resume();
+      sonido.play();
+    }
+  };
+}

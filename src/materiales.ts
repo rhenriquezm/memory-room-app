@@ -96,10 +96,13 @@ export const PAISAJE = (() => {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D mapaDia;\nuniform float paisajeDia;\nuniform vec3 tinte;\nuniform float arrebol;')
       .replace('#include <map_fragment>', `
-      // Más abajo de la imagen sigue el pasto del borde, sin repetir las casas.
-      vec2 uvVista = vec2( vMapUv.x, vMapUv.y < 0.0 ? vMapUv.y * -0.12 : vMapUv.y );
-      diffuseColor *= texture2D( map, uvVista );
-      vec3 deDia = texture2D( mapaDia, uvVista ).rgb;
+      // El borde de abajo de la imagen se funde con un trozo de puro pasto, que sigue hacia
+      // abajo en espejo. Va inclinado para que no se note la repetición.
+      vec2 trozo = vec2( vMapUv.x + vMapUv.y * 0.6, vMapUv.y + 0.13 );
+      vec2 uvPasto = vec2( 0.02, 0.03 ) + vec2( 0.24, 0.2 ) * abs( mod( trozo / vec2( 0.24, 0.2 ), 2.0 ) - 1.0 );
+      float pasto = 1.0 - smoothstep( 0.0, 0.13, vMapUv.y );
+      diffuseColor.rgb *= mix( texture2D( map, vMapUv ).rgb, texture2D( map, uvPasto ).rgb, pasto );
+      vec3 deDia = mix( texture2D( mapaDia, vMapUv ).rgb, texture2D( mapaDia, uvPasto ).rgb, pasto );
       diffuseColor.rgb = mix( diffuseColor.rgb, deDia * tinte, paisajeDia );
       // Resplandor del atardecer: solo en el cielo, más fuerte cerca de los cerros.
       float cielo = smoothstep( 0.2, 0.55, deDia.b ) * smoothstep( 0.38, 0.48, vMapUv.y );

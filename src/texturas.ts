@@ -88,15 +88,15 @@ export function telaAzul() {
   });
 }
 
-// Persiana de franjas: tela azul opaca y tela translúcida.
+// Persiana de franjas: tela azul opaca y tela translúcida. Se ven dos capas superpuestas.
 export function persiana(franjas: number) {
   const hilo = ruido(128, 91);
   return pintar(512, 1024, (u, v) => {
     const s = (v * franjas) % 1;
     const h = hilo(u, v);
-    if (s < 0.54) return [...tono([36, 44, 72], 0.85 + 0.3 * h), 255];
-    const hebra = Math.floor(v * 512) % 2 ? 34 : 52;
-    return [246, 246, 244, hebra + 10 * h];
+    if (s < 0.555) return [...tono([36, 44, 72], 0.85 + 0.3 * h), 255];
+    const hebra = Math.floor(v * 512) % 2 ? 17 : 27;
+    return [246, 246, 244, hebra + 5 * h];
   });
 }
 

@@ -13,7 +13,7 @@ import { ambientar, atenuar, luzAlMover, luzDeTele, regularLuz } from './luz';
 import { fusionar } from './fusionar';
 import { HOJAS_CLOSET, PUERTA_ABIERTA, PUERTA_CERRADA, Pelota, SOL } from './fisica';
 import { ahora, alturaSol, calcularCielo } from './cielo';
-import { crearChapa, crearClic } from './chapa';
+import { crearChapa, crearClic, crearRoce } from './chapa';
 import { crearMarcos } from './marcos';
 import { sombrasDeContacto } from './sombras';
 import { manchaSuave } from './texturas';
@@ -64,7 +64,7 @@ astro.shadow.normalBias = 0.012;
 astro.shadow.radius = 5;
 scene.add(astro, astro.target);
 
-const { room, suelos, moviles, cajones, puerta, luz } = buildRoom();
+const { room, suelos, moviles, cajones, puerta, luz, persiana } = buildRoom();
 scene.add(room);
 room.add(sombrasDeContacto(), crearMarcos((texto) => { estado.textContent = texto; }));
 
@@ -356,10 +356,19 @@ const clicLuz = crearClic(listener, luz.interruptor);
 const LUNA = new THREE.Color(0x9db9ff);
 const DE_VENTANA = { lugar: new THREE.Vector3(-0.3, 1.6, -1.4), color: new THREE.Color(0xf0f5ff) };
 const DE_LAMPARA = { lugar: new THREE.Vector3(0.25, 1.6, 0.35), color: new THREE.Color(0xffe6c2) };
+const PENUMBRA = new THREE.Color(0.02, 0.024, 0.034); // nunca queda del todo a oscuras
+const FRIO = new THREE.Color(0.72, 0.95, 1.3); // la tela azul enfría lo poco que pasa
+const entra = new THREE.Color();
+const sobra = new THREE.Color();
 function ponerLuz(k: number) {
   nivelLuz = k;
-  regularLuz(k, cielo.ventana, cielo.dia);
-  const [v, l] = [0.55 * cielo.dia, 0.42 * k * (1 - 0.7 * cielo.dia)];
+  // Con la cortina cerrada, adentro es casi de noche aunque afuera haya sol.
+  const paso = persiana.paso();
+  const dia = cielo.dia * Math.min(1, paso);
+  entra.copy(cielo.ventana).multiplyScalar(paso);
+  if (paso < 1) entra.multiply(sobra.set(1, 1, 1).lerp(FRIO, 1 - paso)).add(sobra.copy(PENUMBRA).multiplyScalar(1 - paso));
+  regularLuz(k, entra, dia);
+  const [v, l] = [0.55 * dia, 0.42 * k * (1 - 0.7 * dia)];
   relleno.intensity = v + l;
   relleno.position.lerpVectors(DE_VENTANA.lugar, DE_LAMPARA.lugar, l / (v + l || 1));
   relleno.color.lerpColors(DE_VENTANA.color, DE_LAMPARA.color, l / (v + l || 1));
@@ -380,6 +389,15 @@ luz.interruptor.userData.accion = () => {
   luzEncendida = !luzEncendida;
   clicLuz();
 };
+persiana.grupo.userData.accion = persiana.alternar;
+const roce = crearRoce(listener, persiana.grupo, new THREE.Vector3(-0.3, 2.35, -ROOM.largo / 2 + 0.05));
+function moverPersiana(dt: number) {
+  if (persiana.actualizar(dt)) {
+    ponerLuz(nivelLuz);
+    renderer.shadowMap.needsUpdate = true;
+  }
+  roce(persiana.moviendose());
+}
 function moverLuz(dt: number) {
   const meta = luzEncendida ? 1 : 0;
   if (nivelLuz !== meta) ponerLuz(THREE.MathUtils.clamp(nivelLuz + Math.sign(meta - nivelLuz) * (dt / 0.16), 0, 1));
@@ -732,6 +750,7 @@ renderer.setAnimationLoop((t) => {
   tele.actualizar(dt);
   luzDeTele(tele.luz);
   moverLuz(dt);
+  moverPersiana(dt);
   seguirMano();
   moverPelota(dt);
   moverSonajero(dt);
