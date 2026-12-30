@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { ALTO_PUERTA, CLOSET, HUECO_PUERTA, ORDENADA, ROOM } from './config';
-import { VENTANA } from './fisica';
+import { LAMPARA, VENTANA } from './fisica';
 import { COMODA, FONDO_REPISA, REPISAS } from './medidas';
-import { conLuz, mapaDeLuz, type Superficie } from './luz';
+import { atenuar, conLuz, mapaDeLuz, type Superficie } from './luz';
 import {
   ALFOMBRA, ARCE, COLCHA, LACA, MADERA, MADERA_H, MADERA_SOMBRA, METAL, MURO, PAISAJE, PISO, copiar, tela,
 } from './materiales';
+import { diagonal, moldura, vetaFina, type Punto } from './molduras';
 import * as tex from './texturas';
 
 // Ejes: x+ es la pared de la cama, z- la ventana, z+ la puerta y el clóset.
@@ -78,8 +79,9 @@ function iluminar(malla: THREE.Mesh, nombre: Superficie) {
   const clave = `${nombre}-${original.uuid}`;
   if (!iluminados.has(clave)) {
     const m = original instanceof THREE.MeshStandardMaterial ? copiar(original) : original.clone();
-    m.aoMap = mapaDeLuz(nombre);
-    conLuz(m, 'mapa');
+    const mapas = { ventana: mapaDeLuz(nombre, 'ventana'), lampara: mapaDeLuz(nombre, 'lampara'), tele: mapaDeLuz(nombre, 'tele') };
+    m.aoMap = mapas.ventana;
+    conLuz(m, 'mapa', mapas);
     iluminados.set(clave, m);
   }
   malla.material = iluminados.get(clave)!;
@@ -183,6 +185,10 @@ export class Movil {
   get cerrado() {
     return this.t < 0.15;
   }
+  // 0 en reposo y 1 al final del recorrido.
+  get avance() {
+    return this.t;
+  }
   // Devuelve true mientras se está moviendo.
   actualizar(dt: number) {
     const meta = this.abierto ? 1 : 0;
@@ -221,22 +227,19 @@ export function buildRoom() {
   iluminar(plano(room, LISO, CLOSET.ancho, H - CLOSET.alto, 0.03, W - CLOSET.ancho / 2, (H + CLOSET.alto) / 2, L + 0.015), 'sur');
   plano(room, LISO, 0.1, H, F - 0.002, p1 + 0.0501, H / 2, L + F / 2);
 
-  // Guardapolvos y cornisas.
-  const zocalo = (w: number, d: number, x: number, z: number) => {
-    pieza(room, BLANCO, w, 0.075, d, x, 0.0375, z, 0.004);
-    pieza(room, BLANCO, w, 0.045, d * 2.2, x, H - 0.0225, z, 0.004).castShadow = false;
-  };
-  zocalo(ROOM.ancho, 0.014, 0, -L + 0.007);
-  const lateral = (x: number, largo: number, z: number) => {
-    pieza(room, BLANCO, 0.014, 0.075, largo, x, 0.0375, z, 0.004);
-    pieza(room, BLANCO, 0.03, 0.045, largo, x, H - 0.0225, z, 0.004).castShadow = false;
-  };
-  lateral(W - 0.007, ROOM.largo, 0);
-  lateral(-W + 0.007, ROOM.largo + F, F / 2);
-  lateral(p1 - 0.007, F, L + F / 2);
+  // Cornisa de una pieza por todo el borde del techo, y guardapolvos entre la puerta y
+  // el clóset. Con la pared a la derecha del recorrido.
   const anchoCloset = CLOSET.ancho;
   const muroCloset = W - anchoCloset - p1;
-  zocalo(muroCloset, 0.014, p1 + muroCloset / 2, L - 0.007);
+  const curva = Array.from({ length: 7 }, (_, i): Punto => {
+    const t = (i / 6) * (Math.PI / 2);
+    return [0.032 - 0.024 * Math.cos(t), H - 0.043 + 0.034 * Math.sin(t)];
+  });
+  const cornisa: Punto[] = [[0, H - 0.049], [0.008, H - 0.049], ...curva, [0.038, H - 0.009], [0.038, H]];
+  poner(room, moldura(cornisa, [[-W, -L], [W, -L], [W, L], [p1, L], [p1, fin], [-W, fin]], true), BLANCO, 0, 0, 0, false);
+  const guardapolvo: Punto[] = [[0.014, 0], [0.014, 0.058], [0.0125, 0.066], [0.009, 0.072], [0.004, 0.075], [0, 0.075]];
+  poner(room, moldura(guardapolvo, [[W - anchoCloset, L], [p1, L], [p1, fin - 0.02]]), BLANCO, 0, 0, 0);
+  poner(room, moldura(guardapolvo, [[-W, fin - 0.02], [-W, -L], [W, -L], [W, L - 0.017]]), BLANCO, 0, 0, 0);
 
   // Marco, dintel, pasillo y puerta.
   for (const x of [-W + 0.03, p1 - 0.03]) pieza(room, LACA, 0.06, ALTO_PUERTA + 0.02, 0.13, x, ALTO_PUERTA / 2 + 0.01, fin + 0.045);
@@ -253,19 +256,59 @@ export function buildRoom() {
     new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6b6458 }), centro, H, fin + 0.6, false);
   plafon.scale.y = -0.4;
   (plafon.material as THREE.Material).side = THREE.DoubleSide;
+  atenuar(plafon.material as THREE.MeshLambertMaterial, 0.12, true);
 
+  // Lámpara del techo: base metálica y pantalla de vidrio.
+  poner(room, new THREE.CylinderGeometry(0.17, 0.17, 0.018, 40), METAL, LAMPARA[0], H - 0.009, LAMPARA[2], false);
+  const vidrio = new THREE.MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false });
+  const pantalla = poner(room, new THREE.SphereGeometry(0.155, 40, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+    atenuar(vidrio, 0.09, true), LAMPARA[0], H - 0.017, LAMPARA[2], false);
+  pantalla.scale.y = 0.42;
+
+  // Interruptor junto a la puerta. Mira hacia z-.
+  const interruptor = new THREE.Group();
+  interruptor.position.set(p1 + 0.085, 1.1, L);
+  room.add(interruptor);
+  pieza(interruptor, LACA, 0.075, 0.115, 0.009, 0, 0, -0.0045, 0.003);
+  const tecla = new THREE.Group();
+  tecla.position.z = -0.009;
+  interruptor.add(tecla);
+  pieza(tecla, BLANCO, 0.034, 0.066, 0.009, 0, 0, 0, 0.002);
+  // Punto luminoso, para encontrarlo a oscuras.
+  const testigo = new THREE.Mesh(new THREE.CircleGeometry(0.0028, 14).rotateY(Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0xff9b45, toneMapped: false }));
+  testigo.position.set(0, -0.043, -0.0092);
+  interruptor.add(testigo);
+  // Zona invisible más grande, fácil de apuntar.
+  const zonaLuz = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.17, 0.03));
+  zonaLuz.visible = false;
+  interruptor.add(zonaLuz);
+
+  // Se abre y se cierra girando sobre sus bisagras. Parte abierta, como en las fotos.
+  const ABIERTA = -0.2;
+  const CERRADA = -Math.PI / 2;
   const puerta = new THREE.Group();
-  puerta.position.set(-W + 0.06, 0, fin);
-  puerta.rotation.y = -0.2;
+  puerta.position.set(-W + 0.06, 0, fin + 0.003);
+  puerta.rotation.y = ABIERTA;
   room.add(puerta);
-  const hojaP = HUECO_PUERTA - 0.1;
-  pieza(puerta, LACA, 0.04, ALTO_PUERTA - 0.03, hojaP, 0, ALTO_PUERTA / 2, -hojaP / 2);
+  const hojaP = HUECO_PUERTA - 0.123;
+  pieza(puerta, LACA, 0.04, ALTO_PUERTA - 0.012, hojaP, 0, ALTO_PUERTA / 2 + 0.002, -hojaP / 2);
   for (const y of [0.45, 0.85, 1.25, 1.65, 2.05]) pieza(puerta, RANURA, 0.041, 0.004, hojaP, 0, y, -hojaP / 2, 0.001);
   for (const s of [-1, 1]) {
     const roseta = poner(puerta, new THREE.CylinderGeometry(0.026, 0.026, 0.01, 24), METAL, s * 0.024, 1, 0.06 - hojaP);
     roseta.rotation.z = Math.PI / 2;
-    poner(puerta, new THREE.SphereGeometry(0.026, 24, 16), METAL, s * 0.058, 1, 0.06 - hojaP);
+    const cuello = poner(puerta, new THREE.CylinderGeometry(0.011, 0.011, 0.03, 16), METAL, s * 0.038, 1, 0.06 - hojaP);
+    cuello.rotation.z = Math.PI / 2;
+    poner(puerta, new THREE.SphereGeometry(0.026, 24, 16), METAL, s * 0.062, 1, 0.06 - hojaP).scale.x = 0.8;
   }
+  // Chapa en el canto, bisagras y el tope del suelo.
+  pieza(puerta, METAL, 0.026, 0.16, 0.002, 0, 1, -hojaP - 0.0005, 0.0005);
+  for (const y of [0.25, 1.2, 2.15]) {
+    poner(puerta, new THREE.CylinderGeometry(0.007, 0.007, 0.09, 12), METAL, -0.022, y, -0.002);
+  }
+  const tope = poner(room, new THREE.CylinderGeometry(0.016, 0.02, 0.028, 16), mat(0xd9b23c),
+    -W + 0.035, 0.014, fin - 0.62);
+  tope.receiveShadow = false;
 
   // Clóset: interior con repisa y barra, y dos hojas que se abren.
   const moviles: Movil[] = [];
@@ -300,7 +343,11 @@ export function buildRoom() {
   const vy = (y0 + y1) / 2;
   // Paisaje lejano en arco: se mueve con la vista, como al mirar por una ventana de verdad.
   const arco = 2.3;
-  const vista = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 5.8, 40, 1, true, Math.PI - arco / 2, arco), PAISAJE);
+  // La imagen mide 5,8 m de alto; más allá se refleja, para que de cerca no se vea dónde termina.
+  const cilindro = new THREE.CylinderGeometry(6, 6, 14, 40, 1, true, Math.PI - arco / 2, arco);
+  const uvVista = cilindro.attributes.uv;
+  for (let i = 0; i < uvVista.count; i++) uvVista.setY(i, 0.5 + (uvVista.getY(i) - 0.5) * (14 / 5.8));
+  const vista = new THREE.Mesh(cilindro, PAISAJE);
   vista.position.set(vx, 2.35, -L);
   vista.raycast = () => {};
   room.add(vista);
@@ -312,6 +359,7 @@ export function buildRoom() {
   pieza(room, LACA, 1.42, 0.025, 0.08, vx, vy - 0.675, -L + 0.04);
   const lienzo = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 1.2),
     new THREE.MeshLambertMaterial({ map: tex.persiana(8), transparent: true, emissive: 0x1c1c1e }));
+  atenuar(lienzo.material);
   lienzo.position.set(vx, vy + 0.02, -L + 0.05);
   room.add(lienzo);
   // Solo proyectan la sombra de las franjas opacas; no se ven.
@@ -440,9 +488,13 @@ export function buildRoom() {
   for (const { z: zr, y, largo } of REPISAS) {
     pieza(room, LACA, FONDO_REPISA, 0.03, largo, -W + FONDO_REPISA / 2, y, zr);
     for (const z of [zr - largo / 2 + 0.07, zr + largo / 2 - 0.07]) {
-      pieza(room, MADERA, 0.022, 0.2, 0.03, -W + 0.011, y - 0.115, z);
-      pieza(room, MADERA, 0.18, 0.022, 0.03, -W + 0.09, y - 0.026, z);
-      pieza(room, MADERA, 0.022, 0.21, 0.026, -W + 0.082, y - 0.108, z).rotation.z = -Math.PI / 4;
+      // Poste, travesaño que parte de su cara y diagonal cortada al ras de ambos.
+      const veta = (malla: THREE.Mesh, n: number) => vetaFina(malla.geometry, 1.8, z + n * 0.37);
+      veta(pieza(room, MADERA, 0.022, 0.2, 0.03, -W + 0.011, y - 0.115, z, 0.0015), 0);
+      const travesano = pieza(room, MADERA, 0.022, 0.158, 0.03, -W + 0.101, y - 0.026, z, 0.0015);
+      travesano.rotation.z = -Math.PI / 2;
+      veta(travesano, 1);
+      veta(poner(room, diagonal(0.122, 0.022, 0.026), MADERA, -W + 0.022, y - 0.037, z), 2);
     }
   }
 
@@ -456,5 +508,10 @@ export function buildRoom() {
     pieza(room, mat(0xc0503f), 0.45, 0.1, 0.32, -W + 0.4, 0.62, -L + 0.25);
   }
 
-  return { room, suelos: [suelo, sueloHueco], moviles, cajones };
+  // Va al final: las hojas del clóset son las dos primeras de "moviles".
+  const girarPuerta = (k: number) => { puerta.rotation.y = THREE.MathUtils.lerp(ABIERTA, CERRADA, k); };
+  const movilPuerta = new Movil(puerta, girarPuerta);
+  moviles.push(movilPuerta);
+
+  return { room, suelos: [suelo, sueloHueco], moviles, cajones, puerta: { grupo: puerta, movil: movilPuerta, girar: girarPuerta }, luz: { interruptor, tecla } };
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { COMODA, PARED } from './medidas';
 import { pieza } from './room';
+import { atenuar } from './luz';
 import { MIMBRE, real } from './materiales';
 
 // Lo que hay sobre la cómoda: lápices, canasto con juguetes y lámpara.
@@ -22,7 +23,7 @@ function lampara() {
   malla(g, perfil([[0, 0], [0.05, 0], [0.054, 0.012], [0.052, 0.03], [0.05, 0.032]]), real({ color: 0x8fc9b4, roughness: 0.25 }));
   malla(g, perfil([[0.05, 0.032], [0.049, 0.11], [0.04, 0.122], [0, 0.124]]), base);
   malla(g, perfil([[0.125, 0.105], [0.127, 0.112], [0.06, 0.2], [0.05, 0.206], [0, 0.207]]),
-    new THREE.MeshLambertMaterial({ color: 0xfdfbf5, emissive: 0x2c2820, side: THREE.DoubleSide }));
+    atenuar(new THREE.MeshLambertMaterial({ color: 0xfdfbf5, emissive: 0x2c2820, side: THREE.DoubleSide })));
   malla(g, new THREE.CylinderGeometry(0.03, 0.03, 0.004, 32), mat(0x8fc9b4), 0, 0.208, 0);
   return g;
 }

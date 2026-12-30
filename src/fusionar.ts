@@ -31,7 +31,7 @@ export function fusionar(raiz: THREE.Object3D, aparte: THREE.Object3D[] = []) {
     const geometrias = mallas.map((m) => {
       const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
       for (const n of Object.keys(g.attributes)) {
-        if (!['position', 'normal', 'uv', 'luz'].includes(n) && !(n === 'uv1' && conLuz)) g.deleteAttribute(n);
+        if (!['position', 'normal', 'uv', 'ventana', 'lampara', 'tele'].includes(n) && !(n === 'uv1' && conLuz)) g.deleteAttribute(n);
       }
       if (simple) {
         const { r, g: v, b } = (m.material as THREE.MeshLambertMaterial).color;

@@ -8,7 +8,8 @@ import colchaN from './materiales/colcha-n.webp';
 import mimbre from './materiales/mimbre.webp';
 import mimbreN from './materiales/mimbre-n.webp';
 import muroN from './materiales/muro-n.webp';
-import paisaje from './materiales/paisaje.webp';
+import paisajeDia from './materiales/paisaje.webp';
+import paisajeNoche from './materiales/paisaje-noche.webp';
 import piso from './materiales/piso.webp';
 import roble from './materiales/roble.webp';
 import robleN from './materiales/roble-n.webp';
@@ -77,8 +78,34 @@ export const LACA = real({ color: 0xf3f3f1, roughness: 0.34 });
 export const METAL = real({ color: 0x8d8982, metalness: 1, roughness: 0.28 });
 export const tela = (datos: THREE.MeshStandardMaterialParameters, metros = 0.25) =>
   real({ roughness: 0.95, normalMap: textura(telaN, metros), normalScale: relieve(1.2), ...datos });
+// Paisaje de noche y, encima, el de día según la hora (ver cielo.ts).
+export const HORA = { paisajeDia: { value: 0 }, tinte: { value: new THREE.Color(1, 1, 1) }, arrebol: { value: 0 } };
 export const PAISAJE = (() => {
-  const map = cargador.load(paisaje);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, toneMapped: false });
+  const [map, dia] = [paisajeNoche, paisajeDia].map((url) => {
+    const t = cargador.load(url);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapT = THREE.MirroredRepeatWrapping;
+    return t;
+  });
+  const m = new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, toneMapped: false });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.mapaDia = { value: dia };
+    s.uniforms.paisajeDia = HORA.paisajeDia;
+    s.uniforms.tinte = HORA.tinte;
+    s.uniforms.arrebol = HORA.arrebol;
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D mapaDia;\nuniform float paisajeDia;\nuniform vec3 tinte;\nuniform float arrebol;')
+      .replace('#include <map_fragment>', `
+      // Más abajo de la imagen sigue el pasto del borde, sin repetir las casas.
+      vec2 uvVista = vec2( vMapUv.x, vMapUv.y < 0.0 ? vMapUv.y * -0.12 : vMapUv.y );
+      diffuseColor *= texture2D( map, uvVista );
+      vec3 deDia = texture2D( mapaDia, uvVista ).rgb;
+      diffuseColor.rgb = mix( diffuseColor.rgb, deDia * tinte, paisajeDia );
+      // Resplandor del atardecer: solo en el cielo, más fuerte cerca de los cerros.
+      float cielo = smoothstep( 0.2, 0.55, deDia.b ) * smoothstep( 0.38, 0.48, vMapUv.y );
+      float cerca = exp( - max( vMapUv.y - 0.44, 0.0 ) * 5.0 );
+      vec3 brasa = mix( vec3( 0.42, 0.16, 0.26 ), vec3( 1.0, 0.4, 0.12 ), cerca );
+      diffuseColor.rgb = mix( diffuseColor.rgb, brasa, cielo * arrebol * ( 0.25 + 0.6 * cerca ) );`);
+  };
+  return m;
 })();

@@ -7,10 +7,12 @@ Hecha con [Three.js](https://threejs.org), WebXR, TypeScript y Vite. La habitaci
 ## Qué se puede hacer
 
 - Tomar peluches y otros objetos para escuchar su audio.
-- Ver videos en los cuadros de la pared.
+- Ver videos en el televisor y cambiarlos con el control remoto, que está sobre la cama.
 - Hojear un álbum de fotos.
+- Encender y apagar la luz con el interruptor junto a la puerta.
+- Ver pasar el día por la ventana: la luz de afuera sigue la hora real de Santiago de Chile.
 - Lanzar la pelota, que rebota y se queda donde caiga.
-- Abrir los cajones y el clóset para encontrar más recuerdos.
+- Abrir los cajones y el clóset para encontrar más recuerdos, y abrir o cerrar la puerta.
 - Escuchar música de fondo, que se apaga con el botón o con la cajita de música de la repisa.
 
 ## Requisitos
@@ -49,7 +51,8 @@ WebXR exige HTTPS o `localhost`; el comando usa `adb reverse` para que `localhos
 | Acción | Visor | Computador |
 |---|---|---|
 | Tomar un recuerdo y escucharlo | Apuntar y mantener el gatillo | Clic (otro clic lo detiene) |
-| Ver un video, pasar página, abrir cajones y clóset | Apuntar y pulsar el gatillo | Clic |
+| Ver un video, pasar página, abrir cajones, clóset y puerta | Apuntar y pulsar el gatillo | Clic |
+| Usar el control remoto | Tomarlo con el gatillo: A/X siguiente, B/Y anterior, agarre pausa, hundir la palanca apaga. El botón rojo también se puede apuntar con la otra mano | Clic para tomarlo, clic en sus botones (el rojo apaga y enciende) y clic en él para dejarlo |
 | Lanzar la pelota | Tomarla y soltar el gatillo al mover la mano | Clic |
 | Moverse | Joystick izquierdo, o apuntar al suelo y pulsar el gatillo | WASD o flechas |
 | Girar o mirar | Joystick derecho a los lados | Arrastrar con el mouse |
@@ -73,8 +76,11 @@ media/
 |---|---|
 | `AUDIOS` | El audio de cada objeto (vacío = sin audio) |
 | `MUSICA` | Archivo y volumen de la música de fondo |
-| `CUADROS` | Video, portada, tamaño y posición de cada cuadro |
+| `LUGAR` | Lugar cuya hora sigue la luz de afuera |
+| `TELE` | Tamaño y posición del televisor |
+| `VIDEOS` | Video y portada, en orden |
 | `ALBUM` | Título y fotos, en orden |
+| `MARCOS` | Foto, tamaño y posición de cada marco |
 | `ROOM`, `HUECO_PUERTA` | Medidas de la habitación, en metros |
 | `ORDENADA` | `false` agrega cajas y otros objetos sueltos |
 
@@ -114,13 +120,19 @@ Sin `FTP_SERVIDOR` solo se compila.
 | `src/comoda.ts` | Objetos sobre la cómoda |
 | `src/medidas.ts` | Posición de la cómoda y las repisas |
 | `src/sonajeo.ts` | Sonajero que suena según cómo se agita |
+| `src/chapa.ts` | Sonido de la chapa de la puerta |
+| `src/sombras.ts` | Sombras de contacto de muebles, televisor y objetos |
 | `src/icono.ts` | Nota musical sobre los recuerdos con audio |
 | `src/fusionar.ts` | Une piezas fijas para que el visor dibuje menos |
-| `src/album.ts`, `src/cuadro.ts` | Álbum y cuadros con video |
+| `src/album.ts` | Álbum de fotos |
+| `src/tele.ts` | Televisor y control remoto |
 | `src/materiales.ts` | Madera, alfombra, telas y metal con texturas escaneadas ([origen y licencias](src/materiales/ORIGEN.md)) |
 | `src/texturas.ts` | Texturas dibujadas por código |
 | `src/luz.ts` | Reparte la luz precalculada en paredes, muebles y peluches |
-| `src/luz.json` | Luz precalculada; se regenera con `npm run hornear` si cambian las medidas o los muebles grandes |
+| `src/cielo.ts` | Altura del sol y luz de afuera según la hora. Para probar otra: `?hora=20:45` |
+| `src/marcos.ts` | Fotos enmarcadas |
+| `src/molduras.ts` | Cornisa, guardapolvos y maderas con esquinas a inglete |
+| `src/luz.json`, `src/luz-lampara.json`, `src/luz-tele.json` | Luz precalculada de la ventana, la lámpara y el televisor; se regeneran con `npm run hornear` si cambian las medidas o los muebles grandes |
 
 ## Versiones
 

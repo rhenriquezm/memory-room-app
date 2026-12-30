@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
-import { ALBUM, AUDIOS, CUADROS } from '../src/config.ts';
+import { ALBUM, AUDIOS, MARCOS, VIDEOS } from '../src/config.ts';
 
 const raiz = resolve(import.meta.dirname, '..');
 const nodo = (...args) => execFileSync(process.execPath, args, { cwd: raiz, stdio: 'inherit' });
@@ -18,7 +18,7 @@ rmSync(carpeta, { recursive: true, force: true });
 rmSync(zip, { force: true });
 cpSync(join(raiz, 'dist'), carpeta, { recursive: true });
 
-const usados = [...Object.values(AUDIOS), ...CUADROS.flatMap((c) => [c.video, c.portada]), ...ALBUM.fotos]
+const usados = [...Object.values(AUDIOS), ...VIDEOS.flatMap((c) => [c.video, c.portada]), ...ALBUM.fotos, ...MARCOS.map((m) => m.foto)]
   .filter((r) => r.startsWith('/media/'));
 const tmp = mkdtempSync(join(tmpdir(), 'memory-room-'));
 let faltan = 0;

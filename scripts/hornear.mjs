@@ -1,6 +1,8 @@
-// Calcula cómo se reparte la luz de la ventana (con rebotes) y la guarda en
-// src/luz.json. Hay que repetirlo si cambian las medidas o los muebles grandes:
-//   npm run hornear
+// Calcula cómo se reparten la luz de la ventana, la de la lámpara del techo y la del
+// televisor (con rebotes) y las guarda en src/luz.json, src/luz-lampara.json y
+// src/luz-tele.json. Hay que repetirlo si cambian las medidas o los muebles grandes:
+//   npm run hornear              las tres
+//   npm run hornear -- tele      solo una (ventana, lampara o tele)
 import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,15 +12,15 @@ import { rolldown } from 'rolldown';
 const raiz = resolve(import.meta.dirname, '..');
 const paquete = await rolldown({ input: join(raiz, 'src/fisica.ts'), platform: 'node' });
 const { output } = await paquete.generate({ format: 'esm' });
-const { FIJAS, HOJAS_CLOSET, SOL, VENTANA } = await import(`data:text/javascript;base64,${Buffer.from(output[0].code).toString('base64')}`);
+const { FIJAS, HOJAS_CLOSET, LAMPARA, SOL, VENTANA } = await import(`data:text/javascript;base64,${Buffer.from(output[0].code).toString('base64')}`);
 const config = await import('../src/config.ts');
 
 const W = config.ROOM.ancho / 2;
 const L = config.ROOM.largo / 2;
 const F = config.ROOM.fondoPuerta;
 const H = config.ROOM.alto;
-// La hoja de la puerta es solo una caja aproximada: no se usa para la luz.
-const solidos = [...FIJAS.slice(0, -1), ...HOJAS_CLOSET].map((b) => [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]);
+// La puerta no está en la lista: se mueve y no se usa para la luz.
+const solidos = [...FIJAS, ...HOJAS_CLOSET].map((b) => [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]);
 const cuarto = [-W, 0, -L, W, H, L + F];
 const PASA = 0.5; // luz que deja pasar la persiana
 const sol = SOL.map((v) => -v / Math.hypot(...SOL)); // hacia el sol
@@ -69,6 +71,7 @@ const COLOR_SOL = [1.12, 0.97, 0.76].map((v) => v * 2 * PASA);
 const PINTURA = [0.84, 0.825, 0.795];
 const PISO = [0.46, 0.43, 0.39];
 const MUEBLE = [0.69, 0.66, 0.61];
+const PERSIANA = [0.22, 0.24, 0.32];
 
 function solDirecto(p, eje, s) {
   const cos = sol[eje] * s;
@@ -77,9 +80,51 @@ function solDirecto(p, eje, s) {
   return deCuarto && e === 2 && sol[2] < 0 && enVentana(punto(p, sol, t)) ? cos : 0;
 }
 
+// Luz directa de la lámpara: una esfera difusa bajo el techo, con sombras suaves.
+const COLOR_LAMPARA = [1.13, 1, 0.8];
+function lamparaDirecta(p, eje, s) {
+  const o = LAMPARA.map((v) => v + (Math.random() - 0.5) * 0.2);
+  o[1] = Math.min(o[1], H - 0.02);
+  const d = o.map((v, i) => v - p[i]);
+  const largo = Math.hypot(...d);
+  const dir = d.map((v) => v / largo);
+  const cos = dir[eje] * s;
+  if (cos <= 0 || trazar(p, dir)[0] < largo) return 0;
+  return cos / Math.max(largo * largo, 0.06);
+}
+
+// Luz directa de la pantalla: sale de un punto al azar y alumbra hacia adelante.
+const { TELE } = config;
+function teleDirecta(p, eje, s) {
+  const o = [W - 0.05, TELE.y + (Math.random() - 0.5) * TELE.ancho * (9 / 16), TELE.z + (Math.random() - 0.5) * TELE.ancho];
+  const d = o.map((v, i) => v - p[i]);
+  const largo = Math.hypot(...d);
+  const dir = d.map((v) => v / largo);
+  const cos = dir[eje] * s;
+  if (cos <= 0 || dir[0] <= 0 || trazar(p, dir)[0] < largo) return 0;
+  return (cos * dir[0]) / Math.max(largo * largo, 0.06);
+}
+
+let modo = 'ventana';
 // Suma en "total" la luz (r, g, b) que llega a un punto por un camino al azar.
 function luz(p, eje, s, total) {
   const k = [1, 1, 1];
+  if (modo !== 'ventana') {
+    const [directa, tono] = modo === 'tele' ? [teleDirecta, [1, 1, 1]] : [lamparaDirecta, COLOR_LAMPARA];
+    for (let n = 0; n < 5; n++) {
+      const directo = directa(p, eje, s);
+      for (let c = 0; c < 3; c++) total[c] += k[c] * directo * tono[c];
+      const d = rebote(eje, s);
+      const [t, e, signo, deCuarto] = trazar(p, d);
+      p = punto(p, d, t);
+      p[e] += signo * 1e-4;
+      const color = deCuarto ? (e === 1 && signo > 0 ? PISO : e === 2 && d[2] < 0 && enVentana(p) ? PERSIANA : PINTURA) : MUEBLE;
+      for (let c = 0; c < 3; c++) k[c] *= color[c];
+      eje = e;
+      s = signo;
+    }
+    return;
+  }
   for (let n = 0; n < 6; n++) {
     const d = rebote(eje, s);
     const [t, e, signo, deCuarto] = trazar(p, d);
@@ -188,18 +233,26 @@ function calcularSuperficie(nombre) {
 
 // El cálculo se reparte entre los núcleos, dejando un par libres.
 const tareas = ['oeste', 'suelo', 'norte', 'este', 'sur', 'techo', ...[0, 1, 2, 3, 4, 5].map((c) => `sonda${c}`)];
-const crudo = {};
+let crudo = {};
 if (!isMainThread) {
-  parentPort.on('message', (t) => parentPort.postMessage([t, t.startsWith('sonda') ? calcularSondas(+t.slice(5)) : calcularSuperficie(t)]));
+  parentPort.on('message', ([m, t]) => {
+    modo = m;
+    parentPort.postMessage([t, t.startsWith('sonda') ? calcularSondas(+t.slice(5)) : calcularSuperficie(t)]);
+  });
 } else {
-  const pendientes = [...tareas];
-  await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, () => new Promise((listo, error) => {
-    const obrero = new Worker(new URL(import.meta.url));
-    const seguir = () => (pendientes.length ? obrero.postMessage(pendientes.shift()) : obrero.terminate().then(listo));
-    obrero.on('error', error).on('message', ([t, r]) => { crudo[t] = r; seguir(); });
-    seguir();
-  })));
-  guardar();
+  const pedido = process.argv[2];
+  for (const m of pedido ? [pedido] : ['ventana', 'lampara', 'tele']) {
+    modo = m;
+    crudo = {};
+    const pendientes = [...tareas];
+    await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, () => new Promise((listo, error) => {
+      const obrero = new Worker(new URL(import.meta.url));
+      const seguir = () => (pendientes.length ? obrero.postMessage([m, pendientes.shift()]) : obrero.terminate().then(listo));
+      obrero.on('error', error).on('message', ([t, r]) => { crudo[t] = r; seguir(); });
+      seguir();
+    })));
+    guardar();
+  }
 }
 
 function guardar() {
@@ -210,7 +263,7 @@ function guardar() {
   // Balance de blancos: como una cámara, compensa casi todo el tono dominante.
   const medio = [0, 1, 2].map((c) => ['suelo', 'techo', 'norte', 'sur', 'oeste', 'este']
     .reduce((t, n) => t + crudo[n].canales[c].reduce((q, v) => q + v, 0) / crudo[n].canales[c].length, 0));
-  const balance = medio.map((v) => (medio[1] / v) ** 0.8);
+  const balance = medio.map((v) => (medio[1] / v) ** ({ ventana: 0.8, lampara: 0.55, tele: 0.8 })[modo]); // la lámpara queda más cálida
   // Se guarda la raíz de la luz (de 0 a 1,5) para no perder detalle en lo oscuro.
   const salida = { sondas: { n: SONDAS, datos: '' } };
   const sondas = [];
@@ -232,5 +285,5 @@ function guardar() {
     else sondas.push(...bytes);
   }
   salida.sondas.datos = Buffer.from(sondas).toString('base64');
-  writeFileSync(join(raiz, 'src/luz.json'), `${JSON.stringify(salida)}\n`);
+  writeFileSync(join(raiz, modo === 'ventana' ? 'src/luz.json' : `src/luz-${modo}.json`), `${JSON.stringify(salida)}\n`);
 }

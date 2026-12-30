@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ALBUM, ROOM } from './config';
+import { atenuar } from './luz';
 import { MADERA, real } from './materiales';
 import { pieza } from './room';
 import { COMODA } from './medidas';
@@ -59,9 +60,18 @@ export function crearAlbum(avisar: (texto: string) => void) {
   });
 
   // Se ven de a dos: 0-1, 2-3, 4-5...
-  const paginas = [portada, ...ALBUM.fotos.map((url) => crearPagina(url, avisar).textura)];
-  if (paginas.length % 2) paginas.push(crearPagina(undefined, avisar).textura);
-  const ultimo = paginas.length / 2 - 1;
+  // Son muchas fotos: cada página se prepara cuando está por verse.
+  const total = ALBUM.fotos.length + 1;
+  const listas = new Map<number, THREE.Texture>([[0, portada]]);
+  const pagina = (n: number) => {
+    if (!listas.has(n)) listas.set(n, crearPagina(ALBUM.fotos[n - 1], avisar).textura);
+    return listas.get(n)!;
+  };
+  const ultimo = Math.ceil(total / 2) - 1;
+  const preparar = (centro: number) => {
+    for (let n = centro * 2 - 2; n <= centro * 2 + 5; n++) if (n > 0 && n < total) pagina(n);
+  };
+  preparar(0);
 
   const grupo = new THREE.Group();
   grupo.position.set(-ROOM.ancho / 2 + 0.2, COMODA.alto + 0.154, -0.375);
@@ -78,6 +88,7 @@ export function crearAlbum(avisar: (texto: string) => void) {
   const geometria = new THREE.PlaneGeometry(ANCHO, ALTO);
   const cara = (padre: THREE.Object3D, x: number, z: number) => {
     const material = new THREE.MeshBasicMaterial({ toneMapped: false });
+    atenuar(material);
     const malla = new THREE.Mesh(geometria, material);
     malla.position.set(x, 0, z);
     padre.add(malla);
@@ -98,8 +109,8 @@ export function crearAlbum(avisar: (texto: string) => void) {
   let actual = 0;
   let sentido = 0;
   let avance = 0;
-  izquierda.material.map = paginas[0];
-  derecha.material.map = paginas[1];
+  izquierda.material.map = pagina(0);
+  derecha.material.map = pagina(1);
 
   return {
     grupo,
@@ -110,11 +121,12 @@ export function crearAlbum(avisar: (texto: string) => void) {
       const nuevo = actual + s;
       if (nuevo < 0 || nuevo > ultimo) return;
       const menor = Math.min(actual, nuevo);
-      frente.material.map = paginas[menor * 2 + 1];
-      reverso.material.map = paginas[menor * 2 + 2];
-      if (s > 0) derecha.material.map = paginas[nuevo * 2 + 1];
-      else izquierda.material.map = paginas[nuevo * 2];
+      frente.material.map = pagina(menor * 2 + 1);
+      reverso.material.map = pagina(menor * 2 + 2);
+      if (s > 0) derecha.material.map = pagina(nuevo * 2 + 1);
+      else izquierda.material.map = pagina(nuevo * 2);
       actual = nuevo;
+      preparar(nuevo);
       sentido = s;
       avance = 0;
       hoja.rotation.y = s > 0 ? 0 : -Math.PI;
@@ -126,8 +138,8 @@ export function crearAlbum(avisar: (texto: string) => void) {
       const suave = THREE.MathUtils.smoothstep(avance, 0, 1);
       hoja.rotation.y = -Math.PI * (sentido > 0 ? suave : 1 - suave);
       if (avance < 1) return;
-      izquierda.material.map = paginas[actual * 2];
-      derecha.material.map = paginas[actual * 2 + 1];
+      izquierda.material.map = pagina(actual * 2);
+      derecha.material.map = pagina(actual * 2 + 1);
       hoja.visible = false;
       sentido = 0;
     },

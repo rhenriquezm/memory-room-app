@@ -3,21 +3,25 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { abrirCuandoEsteListo } from './carga';
 import { crearAlbum } from './album';
-import { AUDIOS, CUADROS, HUECO_PUERTA, ROOM } from './config';
-import { crearCuadro } from './cuadro';
+import { AUDIOS, HUECO_PUERTA, ROOM } from './config';
 import { decorarComoda } from './comoda';
 import { COMODA, REPISAS } from './medidas';
 import { caballito, gallito, gusanito, koala, leoncito, ranita, triceratops, vaquita } from './peluche';
 import { animarIcono, crearIcono } from './icono';
 import { crearMusica } from './musica';
-import { ambientar } from './luz';
+import { ambientar, atenuar, luzAlMover, luzDeTele, regularLuz } from './luz';
 import { fusionar } from './fusionar';
-import { Pelota, SOL } from './fisica';
+import { HOJAS_CLOSET, PUERTA_ABIERTA, PUERTA_CERRADA, Pelota, SOL } from './fisica';
+import { ahora, alturaSol, calcularCielo } from './cielo';
+import { crearChapa, crearClic } from './chapa';
+import { crearMarcos } from './marcos';
+import { sombrasDeContacto } from './sombras';
 import { manchaSuave } from './texturas';
 import { disfrazElfo, pelota, prenda, ropaDoblada, sonajero, zapatitos } from './objetos';
 import { crearSonajeo } from './sonajeo';
 import { ruta } from './ruta';
-import { ponerEntorno, texturasListas } from './materiales';
+import { crearControl, crearTele } from './tele';
+import { HORA, ponerEntorno, texturasListas } from './materiales';
 import { BARRA_CLOSET, REPISA_CLOSET, buildRoom } from './room';
 
 const estado = document.getElementById('estado')!;
@@ -45,23 +49,24 @@ document.body.append(renderer.domElement, VRButton.createButton(renderer));
 
 const scene = new THREE.Scene();
 scene.add(new THREE.AmbientLight(0xffffff, 2.75)); // se reparte según src/luz.ts
-// Luz suave que llega desde la ventana y da volumen, sin sombras.
-const relleno = new THREE.DirectionalLight(0xf0f5ff, 0.55);
-relleno.position.set(-0.3, 1.6, -1.4);
+// Luz suave que da volumen, sin sombras: de día llega desde la ventana y de noche,
+// desde la lámpara.
+const relleno = new THREE.DirectionalLight(0xffffff, 0);
 scene.add(relleno);
-// Sol: solo entra por la ventana, entre las franjas de la persiana.
-const sol = new THREE.DirectionalLight(0xffe0b4, 2.9);
-sol.position.set(-SOL[0] * 5, -SOL[1] * 5, -SOL[2] * 5 + 0.3);
-sol.target.position.set(0, 0, 0.3);
-sol.castShadow = true;
-sol.shadow.mapSize.set(2048, 2048);
-Object.assign(sol.shadow.camera, { left: -2.2, right: 2.2, top: 3.9, bottom: -1.8, near: 0.5, far: 11 });
-sol.shadow.normalBias = 0.012;
-sol.shadow.radius = 5;
-scene.add(sol, sol.target);
+// Sol o luna: solo entra por la ventana, entre las franjas de la persiana.
+const astro = new THREE.DirectionalLight(0xffffff, 0);
+astro.position.set(-SOL[0] * 5, -SOL[1] * 5, -SOL[2] * 5 + 0.3);
+astro.target.position.set(0, 0, 0.3);
+astro.castShadow = true;
+astro.shadow.mapSize.set(2048, 2048);
+Object.assign(astro.shadow.camera, { left: -2.2, right: 2.2, top: 3.9, bottom: -1.8, near: 0.5, far: 11 });
+astro.shadow.normalBias = 0.012;
+astro.shadow.radius = 5;
+scene.add(astro, astro.target);
 
-const { room, suelos, moviles, cajones } = buildRoom();
+const { room, suelos, moviles, cajones, puerta, luz } = buildRoom();
 scene.add(room);
+room.add(sombrasDeContacto(), crearMarcos((texto) => { estado.textContent = texto; }));
 
 // "rig" es el cuerpo del jugador: se mueve para teletransportarse.
 const INICIO = new THREE.Vector3(-0.35, 0, 0.85);
@@ -120,7 +125,7 @@ const listener = new THREE.AudioListener();
 camera.add(listener);
 
 const MANCHA = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-const sombraContacto = new THREE.MeshBasicMaterial({ map: manchaSuave(), transparent: true, depthWrite: false });
+const sombraContacto = atenuar(new THREE.MeshBasicMaterial({ map: manchaSuave(), transparent: true, depthWrite: false }), 0);
 
 interface Recuerdo {
   mancha: THREE.Mesh;
@@ -236,7 +241,14 @@ const golpe = new THREE.PositionalAudio(listener);
 let ultimoGolpe = 0;
 const bola = new Pelota(
   rPelota.casa.clone().setY(RADIO), RADIO,
-  () => [moviles[0].cerrado, moviles[1].cerrado],
+  () => {
+    const cajas = HOJAS_CLOSET.filter((_, i) => moviles[i].cerrado);
+    // A medio camino la puerta no estorba.
+    const t = puerta.movil.avance;
+    if (t < 0.5) cajas.push(PUERTA_ABIERTA);
+    else if (t > 0.85) cajas.push(PUERTA_CERRADA);
+    return cajas;
+  },
   (fuerza) => {
     const ahora = performance.now();
     if (ahora - ultimoGolpe < 70) return;
@@ -251,7 +263,7 @@ bola.giro.copy(giroPelota.quaternion);
 giroPelota.traverse((o) => { o.castShadow = false; });
 const sombraBola = new THREE.Mesh(
   new THREE.CircleGeometry(0.08, 24).rotateX(-Math.PI / 2),
-  new THREE.MeshBasicMaterial({ color: 0x1e1814, transparent: true, opacity: 0.35, depthWrite: false }),
+  atenuar(new THREE.MeshBasicMaterial({ color: 0x1e1814, transparent: true, opacity: 0.35, depthWrite: false }), 0),
 );
 sombraBola.raycast = () => {};
 room.add(sombraBola);
@@ -288,8 +300,22 @@ adorno(prenda(0x4d4b8c, 0x3a3870), room, D - 0.45, BARRA_CLOSET - 0.43, zCloset,
 adorno(prenda(0xf4efe4, 0xe6dcc8), room, D - 0.2, BARRA_CLOSET - 0.43, zCloset, Math.PI + 0.35);
 adorno(ropaDoblada([0xd6cec0, 0xc3cfd8, 0xf3ede0]), room, D - 0.3, REPISA_CLOSET + 0.011, zCloset, 0.1);
 
-const cuadros = CUADROS.map((datos) => crearCuadro(datos, (texto) => { estado.textContent = texto; }));
-for (const c of cuadros) scene.add(c.grupo);
+const tele = crearTele((texto) => { estado.textContent = texto; });
+scene.add(tele.grupo);
+function alternarTele() {
+  if (tele.alternar()) detenerSonidos();
+}
+function cambiarVideo(paso: number) {
+  detenerSonidos();
+  tele.cambiar(paso);
+}
+// El control remoto descansa sobre la cama.
+const remoto = crearControl((tecla) => {
+  if (tecla === 'encender') tele.alternarEncendido();
+  else if (tecla === 'ambos') alternarTele();
+  else cambiarVideo(tecla === 'siguiente' ? 1 : -1);
+});
+const rControl = crearRecuerdo(remoto.grupo, '', room, D - 0.72, 0.526, 0.12, 0.5);
 
 const album = crearAlbum((texto) => { estado.textContent = texto; });
 scene.add(album.grupo);
@@ -301,7 +327,7 @@ function detenerSonidos() {
 function reproducir(r: Recuerdo) {
   void listener.context.resume();
   detenerSonidos();
-  for (const c of cuadros) c.pausar();
+  tele.pausar();
   for (const otro of recuerdos) otro.enEspera = false;
   if (r.sonido.buffer) r.sonido.play();
   else r.enEspera = Boolean(r.url);
@@ -316,16 +342,49 @@ window.addEventListener('pointerdown', musica.permitir, { once: true });
 window.addEventListener('keydown', musica.permitir, { once: true });
 renderer.xr.addEventListener('sessionstart', musica.permitir);
 
-const PUNTEO = [room, album.grupo, ...cuadros.map((c) => c.grupo), ...recuerdos.map((r) => r.objeto)];
+const PUNTEO = [room, album.grupo, tele.grupo, rControl.objeto, ...recuerdos.map((r) => r.objeto)];
 
 album.grupo.userData.accion = (punto: THREE.Vector3) => album.tocar(punto);
-for (const cuadro of cuadros) {
-  cuadro.grupo.userData.accion = () => {
-    if (!cuadro.alternar()) return;
-    detenerSonidos();
-    for (const c of cuadros) if (c !== cuadro) c.pausar();
-  };
+tele.grupo.userData.accion = alternarTele;
+
+// Interruptor: la luz cambia en un instante, pero no de golpe.
+// Al entrar está encendida solo si afuera ya oscurece.
+let cielo = calcularCielo(alturaSol(ahora()));
+let luzEncendida = cielo.altura < 4;
+let nivelLuz = luzEncendida ? 1 : 0;
+const clicLuz = crearClic(listener, luz.interruptor);
+const LUNA = new THREE.Color(0x9db9ff);
+const DE_VENTANA = { lugar: new THREE.Vector3(-0.3, 1.6, -1.4), color: new THREE.Color(0xf0f5ff) };
+const DE_LAMPARA = { lugar: new THREE.Vector3(0.25, 1.6, 0.35), color: new THREE.Color(0xffe6c2) };
+function ponerLuz(k: number) {
+  nivelLuz = k;
+  regularLuz(k, cielo.ventana, cielo.dia);
+  const [v, l] = [0.55 * cielo.dia, 0.42 * k * (1 - 0.7 * cielo.dia)];
+  relleno.intensity = v + l;
+  relleno.position.lerpVectors(DE_VENTANA.lugar, DE_LAMPARA.lugar, l / (v + l || 1));
+  relleno.color.lerpColors(DE_VENTANA.color, DE_LAMPARA.color, l / (v + l || 1));
+  // El sol se pone antes de que se note la luna: basta una sola luz con sombras.
+  astro.color.copy(cielo.sol > 0 ? cielo.colorSol : LUNA);
+  astro.intensity = cielo.sol || cielo.luna * THREE.MathUtils.lerp(0.62, 0.1, k);
+  HORA.paisajeDia.value = cielo.paisajeDia;
+  HORA.tinte.value.copy(cielo.tinte);
+  HORA.arrebol.value = cielo.arrebol;
+  luz.tecla.rotation.x = luzEncendida ? 0.13 : -0.13;
 }
+// El cielo cambia lento: basta revisarlo cada tanto.
+setInterval(() => {
+  cielo = calcularCielo(alturaSol(ahora()));
+  ponerLuz(nivelLuz);
+}, 15_000);
+luz.interruptor.userData.accion = () => {
+  luzEncendida = !luzEncendida;
+  clicLuz();
+};
+function moverLuz(dt: number) {
+  const meta = luzEncendida ? 1 : 0;
+  if (nivelLuz !== meta) ponerLuz(THREE.MathUtils.clamp(nivelLuz + Math.sign(meta - nivelLuz) * (dt / 0.16), 0, 1));
+}
+ponerLuz(nivelLuz);
 
 ambientar(scene);
 // Todo está en su lugar: une lo que ya no se moverá por separado.
@@ -335,10 +394,19 @@ for (const cajon of cajones) {
   fusionar(cajon);
   cajon.visible = false;
 }
-for (const cuadro of cuadros) fusionar(cuadro.grupo);
+fusionar(tele.grupo);
+fusionar(remoto.grupo);
+fusionar(puerta.grupo);
+const luzPuerta = luzAlMover(puerta.grupo, puerta.girar);
+const chapa = crearChapa(listener, puerta.grupo);
 
 // Lo primero que toca el rayo manda: un cajón cerrado tapa lo que guarda.
 function apuntar(): { recuerdo?: Recuerdo; accion?: () => void; piso?: THREE.Vector3 } {
+  // Con el control en la mano, sus botones van primero.
+  if (rControl.objeto.parent !== room) {
+    const tecla = raycaster.intersectObjects(remoto.teclas)[0];
+    if (tecla) return { accion: tecla.object.userData.pulsar };
+  }
   const toque = raycaster.intersectObjects(PUNTEO, true)[0];
   if (!toque) return {};
   for (let o: THREE.Object3D | null = toque.object; o; o = o.parent) {
@@ -409,12 +477,48 @@ function soltar(control: THREE.Object3D) {
     renderer.shadowMap.needsUpdate = true;
     return;
   }
+  devolver(r);
+}
+
+function devolver(r: Recuerdo) {
+  if (r === rControl) tele.explicar('');
+  else r.objeto.children[0].castShadow = true;
   r.padre.add(r.objeto);
   r.objeto.position.copy(r.casa);
   r.objeto.rotation.set(0, r.giro, 0);
-  r.objeto.children[0].castShadow = true;
   r.mancha.visible = !r.colgado;
   renderer.shadowMap.needsUpdate = true;
+}
+
+// En el computador el control queda delante de la vista, hasta tocarlo de nuevo.
+function tomarControl() {
+  camera.add(rControl.objeto);
+  const borde = 0.3 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+  rControl.objeto.position.set(Math.min(0.13, borde * 0.6), -0.12, -0.3);
+  rControl.objeto.rotation.set(1.05, 0, 0);
+  rControl.mancha.visible = false;
+  tele.explicar('Usa los botones del control · tócalo para dejarlo');
+}
+const controlEnVista = () => rControl.objeto.parent === camera;
+renderer.xr.addEventListener('sessionstart', () => { if (controlEnVista()) devolver(rControl); });
+
+// En el visor, con el control en la mano: A o X pasa al siguiente video, B o Y vuelve
+// al anterior, el botón de agarre reproduce o pausa y hundir la palanca enciende o apaga.
+const BOTONES: [number, () => void][] = [
+  [4, () => cambiarVideo(1)], [5, () => cambiarVideo(-1)], [1, alternarTele], [3, () => tele.alternarEncendido()],
+];
+const pulsados = new Set<number>();
+function usarControl() {
+  const mano = [...enMano].find(([, r]) => r === rControl)?.[0];
+  const { gamepad } = (mano?.userData.fuente ?? {}) as XRInputSource;
+  for (const [n, accion] of BOTONES) {
+    if (!gamepad?.buttons[n]?.pressed) pulsados.delete(n);
+    else if (!pulsados.has(n)) {
+      pulsados.add(n);
+      accion();
+      void gamepad.hapticActuators?.[0]?.pulse(0.3, 20);
+    }
+  }
 }
 
 for (const i of [0, 1]) {
@@ -441,8 +545,16 @@ for (const i of [0, 1]) {
         r.objeto.rotation.set(0.5, Math.PI, 0);
         sonajeo.tomar();
       }
-      r.objeto.children[0].castShadow = false;
       r.mancha.visible = false;
+      if (r === rControl) {
+        r.objeto.position.set(0, -0.025, -0.06);
+        // Lo que ya venía apretado no cuenta.
+        const { gamepad } = (control.userData.fuente ?? {}) as XRInputSource;
+        for (const [n] of BOTONES) if (gamepad?.buttons[n]?.pressed) pulsados.add(n);
+        tele.explicar('A/X siguiente · B/Y anterior · agarre pausa · palanca apaga');
+        return;
+      }
+      r.objeto.children[0].castShadow = false;
       renderer.shadowMap.needsUpdate = true;
       reproducir(r);
       return;
@@ -549,6 +661,11 @@ canvas.addEventListener('pointerup', (e) => {
   const { recuerdo: r, accion } = apuntar();
   accion?.();
   if (!r) return;
+  if (r === rControl) {
+    if (controlEnVista()) devolver(r);
+    else tomarControl();
+    return;
+  }
   if (r === rPelota) {
     // En el computador, un clic la patea hacia donde se mira.
     void listener.context.resume();
@@ -611,11 +728,20 @@ renderer.setAnimationLoop((t) => {
     caminar(dt);
   }
   album.actualizar(dt);
+  usarControl();
+  tele.actualizar(dt);
+  luzDeTele(tele.luz);
+  moverLuz(dt);
   seguirMano();
   moverPelota(dt);
   moverSonajero(dt);
-  musica.actualizar(dt, sonajeo.sonando() || recuerdos.some((r) => r.sonido.isPlaying) || cuadros.some((c) => c.reproduciendo()));
+  musica.actualizar(dt, sonajeo.sonando() || recuerdos.some((r) => r.sonido.isPlaying) || tele.reproduciendo());
   for (const r of recuerdos) if (r.icono) animarIcono(r.icono, reloj.getElapsed(), r.sonido.isPlaying || (r === rSonajero && sonajeo.sonando()));
+  const antes = puerta.movil.avance;
   for (const m of moviles) if (m.actualizar(dt)) renderer.shadowMap.needsUpdate = true;
+  if (puerta.movil.avance !== antes) {
+    luzPuerta(THREE.MathUtils.smoothstep(puerta.movil.avance, 0, 1));
+    chapa(antes, puerta.movil.avance);
+  }
   renderer.render(scene, camera);
 });

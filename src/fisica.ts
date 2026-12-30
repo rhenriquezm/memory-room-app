@@ -17,6 +17,9 @@ const caja = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
 export const VENTANA = { x0: -0.95, x1: 0.35, y0: 1.135, y1: 2.385 };
 export const SOL: [number, number, number] = [0.2, -0.72, 0.75];
 
+// Centro de la luz del techo.
+export const LAMPARA: [number, number, number] = [0, ROOM.alto - 0.1, 0];
+
 export const FIJAS = [
   caja(W - 0.99, W, 0, 0.52, -L, -L + 1.95), // cama
   caja(-W, -W + COMODA.fondo, 0, COMODA.alto, COMODA.z0, COMODA.z1),
@@ -25,8 +28,10 @@ export const FIJAS = [
   caja(X_HUECO, X_CLOSET, 0, ROOM.alto, L, L + F), // muro entre la puerta y el clóset
   caja(X_CLOSET, W, 0, ROOM.alto, L + F - 0.04, L + F + 0.1), // fondo del clóset
   caja(X_CLOSET, W, CLOSET.alto, ROOM.alto, L, L + F), // sobre el clóset
-  caja(-W, -W + 0.23, 0, ALTO_PUERTA, L + F - HUECO_PUERTA + 0.1, L + F), // hoja de la puerta (siempre la última)
 ];
+// La hoja de la puerta, abierta y cerrada.
+export const PUERTA_ABIERTA = caja(-W, -W + 0.23, 0, ALTO_PUERTA, L + F - HUECO_PUERTA + 0.1, L + F);
+export const PUERTA_CERRADA = caja(-W, X_HUECO, 0, ALTO_PUERTA, L + F - 0.017, L + F + 0.023);
 export const HOJAS_CLOSET = [
   caja(X_CLOSET, W - CLOSET.ancho / 2, 0, CLOSET.alto, L - 0.02, L + 0.01),
   caja(W - CLOSET.ancho / 2, W, 0, CLOSET.alto, L - 0.02, L + 0.01),
@@ -46,7 +51,7 @@ export class Pelota {
   constructor(
     readonly centro: THREE.Vector3,
     readonly radio: number,
-    private closetCerrado: () => boolean[],
+    private extras: () => THREE.Box3[], // lo que se abre y se cierra
     private alRebotar: (fuerza: number) => void,
   ) {}
 
@@ -57,8 +62,7 @@ export class Pelota {
   }
 
   private obstaculos() {
-    const cerrado = this.closetCerrado();
-    return [...FIJAS, ...HOJAS_CLOSET.filter((_, i) => cerrado[i])];
+    return [...FIJAS, ...this.extras()];
   }
 
   // Altura de lo que hay justo debajo, para dibujar la sombra.
