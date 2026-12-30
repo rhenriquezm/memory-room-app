@@ -34,11 +34,15 @@ export function crearPersiana(riel: THREE.Mesh) {
     const map = textura.clone();
     map.wrapT = THREE.RepeatWrapping;
     const material = atenuar(new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, emissive: 0x1c1c1e }));
-    material.shadowSide = THREE.DoubleSide;
     const malla = new THREE.Mesh(new THREE.PlaneGeometry(ANCHO, 1), material);
-    // Solo las franjas opacas dan sombra.
-    malla.customDepthMaterial = new THREE.MeshDepthMaterial({ map, alphaTest: 0.5 });
-    malla.castShadow = true;
+    // Solo las franjas opacas dan sombra: la proyecta una copia que no se ve, porque el
+    // cálculo de sombras usa el alphaTest del material y aquí borraría la tela translúcida.
+    const sombra = new THREE.Mesh(malla.geometry, new THREE.MeshBasicMaterial({
+      map, alphaTest: 0.5, colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide,
+    }));
+    sombra.castShadow = true;
+    sombra.raycast = () => {};
+    malla.add(sombra);
     malla.position.set(X, 0, Z - 0.003 * (1 - n));
     malla.renderOrder = n - 2; // antes que las demás transparencias, y la de atrás primero
     malla.raycast = () => {};

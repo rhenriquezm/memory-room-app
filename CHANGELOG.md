@@ -2,6 +2,10 @@
 
 El primer número sube con cambios muy grandes, el segundo con novedades y el tercero con correcciones.
 
+## 1.2.1 — 2026-12-30
+
+- El sol vuelve a pasar entre las franjas de la cortina y a dibujar sus líneas sobre la cama y la alfombra.
+
 ## 1.2.0 — 2026-12-30
 
 - Cortina roller que funciona: se cierra para oscurecer la pieza de día, se sube entera o queda con las franjas abiertas.
